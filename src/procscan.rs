@@ -129,6 +129,8 @@ pub fn scan_processes(db: &SignatureDb) -> Vec<ProcScanResult> {
     let opts = ScanOptions {
             use_yara: true,
             use_clam: true,
+            use_script_guard: true,
+            use_prompt_guard: true,
             use_neural: true,
         deep: false,
         jobs: None,

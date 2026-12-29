@@ -43,6 +43,8 @@ pub struct SignatureDb {
     /// per-pattern anchor (bytes, min-prefix-len, max-prefix-len).
     pattern_anchors: Vec<Option<(Vec<u8>, usize, usize)>>,
     pub version: String,
+    /// Bloom pre-filter over hashes_sha256 (built in load()).
+    bloom: Option<crate::bloom::BloomFilter>,
 }
 
 impl SignatureDb {
@@ -119,6 +121,9 @@ impl SignatureDb {
             }
         }
         db.build_pattern_index();
+        if crate::config::pref("bloom_filter") {
+            db.bloom = Some(crate::bloom::BloomFilter::from_hashes(db.hashes_sha256.keys()));
+        }
         Ok(db)
     }
 
@@ -142,6 +147,11 @@ impl SignatureDb {
     }
 
     pub fn check_sha256(&self, sha256: &str) -> Option<&str> {
+        if let Some(b) = &self.bloom {
+            if !b.maybe_contains(sha256) {
+                return None;
+            }
+        }
         self.hashes_sha256.get(sha256).map(|s| s.as_str())
     }
 

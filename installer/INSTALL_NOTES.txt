@@ -1,4 +1,4 @@
-Aether 0.11.0 — README
+Aether 0.12.0 — README
 ==========================
 
 Open-source antivirus engine written from scratch in safe Rust
@@ -48,6 +48,42 @@ DAILY USE
   aether.exe nn predict <files...>        Neural-network scoring (ML)
   aether.exe nn train --malware <dir> --clean <dir>  Train NN classifier
   aether.exe scan <path> [--deep] [--jobs N]  deep/parallel scanning
+
+WHAT'S NEW IN 0.12.0
+- Native realtime folder monitor (ReadDirectoryChangesW) in the tray app and
+  the Windows service: new/modified files in Downloads/Desktop/Documents are
+  scanned automatically; threats are quarantined and reported in the tray.
+- Clipboard Guard: copied text is checked for prompt-injection phrases,
+  look-alike crypto addresses (clipper defence) and phishing links.
+- LOLBin watch: certutil/mshta/rundll32/regsvr32/wscript/powershell started
+  from Office documents or browsers raises an alert (no processes are killed).
+- Game mode (Settings): pauses background monitoring in fullscreen games.
+- Windows service: `aether service install` registers "Aether Protection
+  Service" (auto-start) running the same realtime engine without a window.
+- Installer deep registration: creates the AetherSensor kernel service
+  (auto-start) and AetherService. IMPORTANT: this build's sentinel.sys is
+  UNSIGNED — stock Windows still refuses to load it until you enable test
+  signing (bcdedit /set testsigning on, reboot) or ship an EV-signed .sys.
+  The installer never weakens signature enforcement silently.
+- Bloom filter over signature hashes for instant clean-file rejection.
+- ScriptGuard: obfuscated PowerShell/VBS/JS detection, on Windows also via
+  AMSI (Windows Antimalware Scan Interface) when available.
+- PromptGuard: prompt-injection patterns in text files and clipboard.
+- `aether explain <path>|--text ...` — plain-language verdict explanations
+  from every engine (offline, rule-based).
+- Abuse.ch URLhaus feed added to `aether update` sources.
+
+ANTI-CHEAT COMPATIBILITY (kernel sensor)
+- Minifilter altitude 321000 (standard AV band, same range as other AVs).
+- Ob callbacks strip VM access ONLY to a small protected set (lsass.exe,
+  csrss/winlogon/services, browsers). Handles of games are never modified.
+- If either side of a handle open is a known anti-cheat component
+  (EasyAntiCheat, BattlEye/BEService, Vanguard vgc/vgk, Ricochet, FACEIT,
+  EOS overlay...), the driver does nothing.
+- The driver never injects into processes, never disables other drivers,
+  and the userspace agent does not terminate game/anti-cheat processes.
+- Honest limit: an unsigned .sys will not load under Secure Boot/HVCI at
+  all; for production use an EV certificate + Microsoft attestation.
 
 WHAT'S NEW IN 0.11.0
 - Native Windows application: run aether.exe with no arguments (or `aether app`).

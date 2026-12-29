@@ -952,8 +952,70 @@ static VOID SAProcessNotify(PEPROCESS Process, HANDLE ProcessId,
 }
 
 /* ------------------------------------------------------------------ */
-/* Ob callbacks: strip VM access from process handles                  */
+/* Ob callbacks: strip VM access from process handles — anti-cheat-safe */
+/*                                                                     */
+/* Compatibility contract (see INSTALL_NOTES):                         */
+/*  - VM access is stripped ONLY when the target is in a small         */
+/*    protected set (LSASS, CSRSS, browsers, ...).                     */
+/*  - If either side is a known anti-cheat component (EAC/BattlEye/    */
+/*    Vanguard/Ricochet/FACEIT/EOS overlay...), we do nothing at all.  */
+/*  - Games themselves are never in the protected set, so their        */
+/*    handles are never modified. No handle stripping wars with AC.    */
 /* ------------------------------------------------------------------ */
+
+/* PsGetProcessImageFileName is exported by ntoskrnl on all supported
+   Windows versions but missing from MinGW's ntddk headers — declare it. */
+NTSYSAPI PCHAR NTAPI PsGetProcessImageFileName(IN PEPROCESS Process);
+
+static BOOLEAN SANameEqCiA(const char *a, const char *b)
+{
+    if (a == NULL || b == NULL) {
+        return FALSE;
+    }
+    while (*a != '\0' && *b != '\0') {
+        char ca = *a, cb = *b;
+        if (ca >= 'A' && ca <= 'Z') {
+            ca = (char)(ca + 32);
+        }
+        if (cb >= 'A' && cb <= 'Z') {
+            cb = (char)(cb + 32);
+        }
+        if (ca != cb) {
+            return FALSE;
+        }
+        a++;
+        b++;
+    }
+    return *a == '\0' && *b == '\0';
+}
+
+static BOOLEAN SANameInListA(const char *name, const char *const *list, ULONG count)
+{
+    ULONG i;
+    if (name == NULL) {
+        return FALSE;
+    }
+    for (i = 0; i < count; i++) {
+        if (SANameEqCiA(name, list[i])) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+static const char *const g_SAProtectedNames[] = {
+    "lsass.exe", "csrss.exe", "winlogon.exe", "services.exe", "smss.exe",
+    "chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe",
+    "iexplore.exe",
+};
+
+static const char *const g_SABypassNames[] = {
+    "easyanticheat.exe", "easyanticheateossetup.exe", "beservice.exe",
+    "beservicehost.exe", "battleye.exe", "vgc.exe", "vgk.exe",
+    "ricochet.exe", "faceitservice.exe", "faceitclient.exe",
+    "gameoverlayui.exe", "riotclientservices.exe", "valorant.exe",
+    "vgkbootstatus.exe", "eosoverlaymodule.exe",
+};
 
 static OB_PREOP_CALLBACK_STATUS SAObPreCreate(PVOID RegistrationContext,
                                               POB_PRE_OPERATION_INFORMATION Info)
@@ -987,6 +1049,20 @@ static OB_PREOP_CALLBACK_STATUS SAObPreCreate(PVOID RegistrationContext,
     }
     targetPid = (UINT32)(ULONG_PTR)PsGetProcessId(target);
     (VOID)targetPid;
+    {
+        const char *curName = (const char *)PsGetProcessImageFileName(current);
+        const char *tgtName = (const char *)PsGetProcessImageFileName(target);
+        if (SANameInListA(curName, g_SABypassNames,
+                          sizeof(g_SABypassNames) / sizeof(g_SABypassNames[0])) ||
+            SANameInListA(tgtName, g_SABypassNames,
+                          sizeof(g_SABypassNames) / sizeof(g_SABypassNames[0]))) {
+            return OB_PREOP_SUCCESS; /* anti-cheat involved: hands off */
+        }
+        if (!SANameInListA(tgtName, g_SAProtectedNames,
+                           sizeof(g_SAProtectedNames) / sizeof(g_SAProtectedNames[0]))) {
+            return OB_PREOP_SUCCESS; /* not a protected target: untouched */
+        }
+    }
     Info->Parameters->CreateHandleInformation.DesiredAccess &=
         ~(PROCESS_VM_READ | PROCESS_VM_WRITE | PROCESS_VM_OPERATION);
     return OB_PREOP_SUCCESS;

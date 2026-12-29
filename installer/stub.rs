@@ -63,7 +63,7 @@ fn pause() {
 
 fn main() {
     println!("==========================================");
-    println!(" Aether 0.10.0 - Installer");
+    println!(" Aether 0.12.0 - Installer");
     println!("==========================================\n");
 
     let pf = env_path("PROGRAMFILES")
@@ -98,6 +98,39 @@ fn main() {
             .output();
         let _ = Command::new(&exe).arg("--tray").spawn();
         println!("[OK] Autostart enabled (tray icon) and Aether launched now.");
+    }
+
+    // Deep system registration (best effort): kernel sensor + userspace service.
+    // NOTE: this build's driver is unsigned, so stock Windows (Secure Boot /
+    // HVCI) refuses to load it. The kernel service entry is still created with
+    // auto-start, so after `bcdedit /set testsigning on` + reboot — or with an
+    // EV-signed .sys — the sensor loads at boot automatically. We never
+    // silently weaken signature enforcement.
+    let sys_path = dir.join("sentinel.sys");
+    let sys_quoted = format!("\"{}\"", sys_path.display());
+    let kernel_create = Command::new("sc")
+        .args(["create", "AetherSensor", "type=", "kernel", "start=", "auto", "binPath=", &sys_quoted, "DisplayName=", "Aether Kernel Sensor"])
+        .output();
+    match kernel_create {
+        Ok(o) if o.status.success() => {
+            let _ = Command::new("sc").args(["start", "AetherSensor"]).output();
+            println!("[!] Kernel service 'AetherSensor' registered (auto-start).");
+            println!("    Stock Windows refuses unsigned drivers: run as admin");
+            println!("      bcdedit /set testsigning on   (then reboot)");
+            println!("    or replace sentinel.sys with an EV-signed build.");
+        }
+        _ => println!("[!] Kernel service not (re)created: already exists or admin rights missing."),
+    }
+    let svc_bin = format!("\"{}\" --service-run", exe.display());
+    let svc_create = Command::new("sc")
+        .args(["create", "AetherService", "binPath=", &svc_bin, "start=", "auto", "DisplayName=", "Aether Protection Service"])
+        .output();
+    match svc_create {
+        Ok(o) if o.status.success() => {
+            let _ = Command::new("sc").args(["start", "AetherService"]).output();
+            println!("[OK] Protection service 'AetherService' installed (auto-start).");
+        }
+        _ => println!("[!] Protection service already exists or could not be created (admin rights?)."),
     }
 
     if let Some(appdata) = env_path("APPDATA") {

@@ -15,11 +15,17 @@ pub fn run_tray() -> std::process::ExitCode {
     std::process::ExitCode::from(2)
 }
 
+#[cfg(not(windows))]
+pub fn run_service() -> std::process::ExitCode {
+    eprintln!("Aether: service mode is Windows-only.");
+    std::process::ExitCode::from(2)
+}
+
 #[cfg(windows)]
 mod imp {
     use std::path::{Path, PathBuf};
     use std::process::ExitCode;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
     type DWORD = u32;
     type UINT = u32;
@@ -38,6 +44,7 @@ mod imp {
     type LPCWSTR = *const u16;
     type LPWSTR = *mut u16;
     type BOOL = i32;
+    type HANDLE = *mut core::ffi::c_void;
 
     const WS_OVERLAPPEDWINDOW: DWORD = 0x00CF_0000;
     const WS_VISIBLE: DWORD = 0x1000_0000;
@@ -160,6 +167,61 @@ mod imp {
 
     #[derive(Clone, Copy)]
     struct Rgba { r: u8, g: u8, b: u8, a: u8 }
+
+    const WM_CLIPBOARDUPDATE: UINT = 0x031D;
+    const CF_UNICODETEXT: UINT = 13;
+    const FILE_LIST_DIRECTORY: DWORD = 0x0001;
+    const FILE_SHARE_READ: DWORD = 0x0001;
+    const FILE_SHARE_WRITE: DWORD = 0x0002;
+    const FILE_SHARE_DELETE: DWORD = 0x0004;
+    const OPEN_EXISTING: DWORD = 3;
+    const FILE_FLAG_BACKUP_SEMANTICS: DWORD = 0x0200_0000;
+    const FILE_FLAG_OVERLAPPED: DWORD = 0x4000_0000;
+    const FILE_NOTIFY_CHANGE_FILE_NAME: DWORD = 0x0000_0001;
+    const FILE_NOTIFY_CHANGE_SIZE: DWORD = 0x0000_0008;
+    const FILE_NOTIFY_CHANGE_LAST_WRITE: DWORD = 0x0000_0010;
+    const WAIT_OBJECT_0: DWORD = 0;
+    const WAIT_TIMEOUT: DWORD = 0x0000_0102;
+    const MONITOR_DEFAULTTOPRIMARY: DWORD = 1;
+    const INVALID_HANDLE_VALUE: HANDLE = -1isize as HANDLE;
+
+    #[repr(C)]
+    struct OVERLAPPED {
+        internal: usize,
+        internal_high: usize,
+        offset: u32,
+        offset_low: u32,
+        offset_high: u32,
+        h_event: HANDLE,
+    }
+
+    #[repr(C)]
+    struct MONITORINFO {
+        cb_size: DWORD,
+        rc_monitor: RECT,
+        rc_work: RECT,
+        dw_flags: DWORD,
+    }
+
+    #[repr(C)]
+    struct SERVICE_STATUS {
+        dw_service_type: DWORD,
+        dw_current_state: DWORD,
+        dw_controls_accepted: DWORD,
+        dw_win32_exit_code: DWORD,
+        dw_service_specific_exit_code: DWORD,
+        dw_checkpoint: DWORD,
+        dw_wait_hint: DWORD,
+    }
+
+    type ServiceMainFn = extern "system" fn(u32, *mut LPCWSTR);
+    type ServiceCtrlFn = extern "system" fn(u32);
+
+    #[repr(C)]
+    struct SERVICE_TABLE_ENTRYW {
+        lp_service_name: LPCWSTR,
+        lp_service_proc: Option<ServiceMainFn>,
+    }
 
     fn col(hex: u32) -> Rgba {
         Rgba { r: ((hex >> 16) & 0xFF) as u8, g: ((hex >> 8) & 0xFF) as u8, b: (hex & 0xFF) as u8, a: 255 }
@@ -371,6 +433,33 @@ mod imp {
     }
 
 
+    extern "system" {
+        fn CreateFileW(lp_file_name: LPCWSTR, dw_desired_access: DWORD, dw_share_mode: DWORD,
+            lp_security_attributes: *mut core::ffi::c_void, dw_creation_disposition: DWORD,
+            dw_flags_and_attributes: DWORD, h_template_file: HANDLE) -> HANDLE;
+        fn CloseHandle(h_object: HANDLE) -> BOOL;
+        fn ReadDirectoryChangesW(h_directory: HANDLE, lp_buffer: *mut core::ffi::c_void,
+            n_buffer_length: DWORD, b_watch_subtree: BOOL, dw_notify_filter: DWORD,
+            lp_bytes_returned: *mut DWORD, lp_overlapped: *mut OVERLAPPED,
+            lp_completion_routine: *mut core::ffi::c_void) -> BOOL;
+        fn GetOverlappedResult(h_file: HANDLE, lp_overlapped: *const OVERLAPPED,
+            lp_number_of_bytes_transferred: *mut DWORD, b_wait: BOOL) -> BOOL;
+        fn CreateEventW(lp_event_attributes: *mut core::ffi::c_void, b_manual_reset: BOOL,
+            b_initial_state: BOOL, lp_name: LPCWSTR) -> HANDLE;
+        fn WaitForSingleObject(h_handle: HANDLE, dw_milliseconds: DWORD) -> DWORD;
+        fn GlobalLock(h_mem: HANDLE) -> *mut core::ffi::c_void;
+        fn GlobalUnlock(h_mem: HANDLE) -> BOOL;
+        fn GlobalSize(h_mem: HANDLE) -> usize;
+        fn GetForegroundWindow() -> HWND;
+        fn MonitorFromWindow(hwnd: HWND, dw_flags: DWORD) -> HANDLE;
+        fn GetMonitorInfoW(h_monitor: HANDLE, lp_mi: *mut MONITORINFO) -> BOOL;
+        fn GetClassNameW(hwnd: HWND, lp_class_name: LPWSTR, n_max_count: i32) -> i32;
+        fn OpenClipboard(h_wnd_new_owner: HWND) -> BOOL;
+        fn CloseClipboard() -> BOOL;
+        fn GetClipboardData(u_format: UINT) -> HANDLE;
+        fn AddClipboardFormatListener(hwnd: HWND) -> BOOL;
+    }
+
     #[link(name = "gdi32")]
     extern "system" {
         fn CreateCompatibleDC(hdc: HDC) -> HDC;
@@ -409,6 +498,13 @@ mod imp {
         fn RegOpenKeyExW(hkey: HICON, lp_sub_key: LPCWSTR, ul_options: DWORD,
             sam_desired: u32, phk_result: *mut HICON) -> i32;
     }
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn StartServiceCtrlDispatcherW(lp_service_start_table: *const SERVICE_TABLE_ENTRYW) -> BOOL;
+        fn RegisterServiceCtrlHandlerW(lp_service_name: LPCWSTR, lp_handler_proc: Option<ServiceCtrlFn>) -> HANDLE;
+        fn SetServiceStatus(h_service_status: HANDLE, lp_service_status: *const SERVICE_STATUS) -> BOOL;
+    }
+
 
     fn wide(s: &str) -> Vec<u16> {
         s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -603,6 +699,8 @@ mod imp {
             use_neural: crate::config::pref("neural"),
             use_yara: crate::config::pref("yara_engine"),
             use_clam: crate::config::pref("clam_engine"),
+            use_script_guard: crate::config::pref("script_guard"),
+            use_prompt_guard: crate::config::pref("prompt_guard"),
         }
     }
 
@@ -1445,6 +1543,9 @@ mod imp {
                     }
                 } else if w == ID_TIMER_STATE {
                     maybe_refresh_caches();
+                    if LOLBIN_TICK.fetch_add(1, Ordering::SeqCst) % 5 == 4 {
+                        lolbin_check_tick();
+                    }
                     unsafe { InvalidateRect(hwnd, std::ptr::null(), 0); }
                 }
                 0
@@ -1637,6 +1738,10 @@ mod imp {
                 show_context_menu_at(hwnd, x, y);
                 0
             }
+            WM_CLIPBOARDUPDATE => {
+                on_clipboard_update(hwnd);
+                0
+            }
             WM_USER_TRAY => {
                 handle_tray_message(w, l);
                 0
@@ -1773,6 +1878,7 @@ mod imp {
             if hwnd.is_null() { return None; }
             set_hwnd_main(hwnd);
             tray_add(hwnd);
+            let _ = AddClipboardFormatListener(hwnd);
             if tray_only {
                 ShowWindow(hwnd, SW_HIDE);
             } else {
@@ -1797,6 +1903,449 @@ mod imp {
             }
         }
         ExitCode::from(0)
+    }
+
+
+    // ---------------- realtime protection: native watcher / clipboard / LOLBins / game mode / service ----------------
+
+    static WATCH_STOP: AtomicBool = AtomicBool::new(false);
+    static SERVICE_STOP: AtomicBool = AtomicBool::new(false);
+    static SERVICE_HANDLE: std::sync::Mutex<usize> = std::sync::Mutex::new(0);
+    static LOLBIN_SEEN: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<u32>>> =
+        std::sync::OnceLock::new();
+    static LOLBIN_TICK: AtomicU32 = AtomicU32::new(0);
+    static LAST_CLIP: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+    fn game_mode_active() -> bool {
+        if !crate::config::pref("game_mode") {
+            return false;
+        }
+        unsafe {
+            let fg = GetForegroundWindow();
+            if fg.is_null() || fg == hwnd_main() {
+                return false;
+            }
+            let mut wr = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+            if GetWindowRect(fg, &mut wr) == 0 {
+                return false;
+            }
+            let mon = MonitorFromWindow(fg, MONITOR_DEFAULTTOPRIMARY);
+            if mon.is_null() {
+                return false;
+            }
+            let zero_rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+            let mut mi = MONITORINFO {
+                cb_size: std::mem::size_of::<MONITORINFO>() as DWORD,
+                rc_monitor: zero_rect,
+                rc_work: zero_rect,
+                dw_flags: 0,
+            };
+            if GetMonitorInfoW(mon, &mut mi) == 0 {
+                return false;
+            }
+            let m = &mi.rc_monitor;
+            let covers = wr.left <= m.left + 4
+                && wr.top <= m.top + 4
+                && wr.right >= m.right - 4
+                && wr.bottom >= m.bottom - 4;
+            if !covers {
+                return false;
+            }
+            let mut cls = [0u16; 128];
+            let n = GetClassNameW(fg, cls.as_mut_ptr(), 128);
+            if n > 0 {
+                let name = String::from_utf16_lossy(&cls[..n as usize]);
+                if matches!(name.as_str(), "Shell_TrayWnd" | "Progman" | "WorkerW" | "DV2ControlHost") {
+                    return false;
+                }
+            }
+            true
+        }
+    }
+
+    fn start_native_watchers() {
+        WATCH_STOP.store(false, Ordering::SeqCst);
+        for (_, dir) in quick_targets() {
+            let root = dir.clone();
+            std::thread::spawn(move || watch_dir_loop(root));
+        }
+    }
+
+    fn stop_native_watchers() {
+        WATCH_STOP.store(true, Ordering::SeqCst);
+    }
+
+    fn watch_dir_loop(root: PathBuf) {
+        let root_w = wide(&root.to_string_lossy());
+        let hfile = unsafe {
+            CreateFileW(
+                root_w.as_ptr(),
+                FILE_LIST_DIRECTORY,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                std::ptr::null_mut(),
+                OPEN_EXISTING,
+                FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED,
+                std::ptr::null_mut(),
+            )
+        };
+        if hfile.is_null() || hfile == INVALID_HANDLE_VALUE {
+            return;
+        }
+        let event = unsafe { CreateEventW(std::ptr::null_mut(), 1, 0, std::ptr::null()) };
+        let mut buf = vec![0u8; 64 * 1024];
+        while !WATCH_STOP.load(Ordering::SeqCst) {
+            let mut ov: OVERLAPPED = unsafe { std::mem::zeroed() };
+            ov.h_event = event;
+            let ok = unsafe {
+                ReadDirectoryChangesW(
+                    hfile,
+                    buf.as_mut_ptr() as *mut core::ffi::c_void,
+                    buf.len() as DWORD,
+                    1,
+                    FILE_NOTIFY_CHANGE_FILE_NAME
+                        | FILE_NOTIFY_CHANGE_SIZE
+                        | FILE_NOTIFY_CHANGE_LAST_WRITE,
+                    std::ptr::null_mut(),
+                    &mut ov,
+                    std::ptr::null_mut(),
+                )
+            };
+            if ok == 0 {
+                break;
+            }
+            let w = unsafe { WaitForSingleObject(event, 1000) };
+            if w == WAIT_TIMEOUT {
+                continue;
+            }
+            if w != WAIT_OBJECT_0 {
+                break;
+            }
+            let mut bytes: DWORD = 0;
+            let ok2 = unsafe { GetOverlappedResult(hfile, &ov, &mut bytes, 0) };
+            if ok2 == 0 || bytes == 0 {
+                continue;
+            }
+            let total = bytes as usize;
+            let mut paths: Vec<PathBuf> = Vec::new();
+            let mut off = 0usize;
+            while off + 12 <= total {
+                let next = u32::from_ne_bytes(
+                    buf[off..off + 4].try_into().unwrap_or([0; 4]),
+                ) as usize;
+                let action = u32::from_ne_bytes(
+                    buf[off + 4..off + 8].try_into().unwrap_or([0; 4]),
+                );
+                let name_len = u32::from_ne_bytes(
+                    buf[off + 8..off + 12].try_into().unwrap_or([0; 4]),
+                ) as usize;
+                if (action == 1 || action == 3 || action == 5)
+                    && off + 12 + name_len <= total
+                    && name_len >= 2
+                {
+                    let mut units: Vec<u16> = Vec::with_capacity(name_len / 2);
+                    let mut i = off + 12;
+                    while i + 1 < off + 12 + name_len {
+                        units.push(u16::from_ne_bytes([buf[i], buf[i + 1]]));
+                        i += 2;
+                    }
+                    let name = String::from_utf16_lossy(&units);
+                    if !name.is_empty() {
+                        paths.push(root.join(name));
+                    }
+                }
+                if next == 0 {
+                    break;
+                }
+                off += next;
+            }
+            if paths.is_empty() {
+                continue;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(700));
+            process_watch_batch(paths);
+        }
+        unsafe {
+            CloseHandle(hfile);
+            if !event.is_null() {
+                CloseHandle(event);
+            }
+        }
+    }
+
+    fn process_watch_batch(paths: Vec<PathBuf>) {
+        if !crate::config::pref("realtime_watch") {
+            return;
+        }
+        if game_mode_active() {
+            return;
+        }
+        let db = match load_db() {
+            Ok(d) => d,
+            Err(_) => return,
+        };
+        let guard = crate::self_protection::TamperGuard::new();
+        let opts = scan_options_from_prefs();
+        let mut seen: Vec<PathBuf> = Vec::new();
+        for p in paths {
+            if seen.contains(&p) {
+                continue;
+            }
+            seen.push(p.clone());
+            if !p.is_file() || crate::scanner::is_protected_path(&p) {
+                continue;
+            }
+            let results = crate::scanner::scan_path(&p, &db, &opts, &guard);
+            for r in &results {
+                if r.status == crate::scanner::ScanStatus::Clean
+                    || r.status == crate::scanner::ScanStatus::Skipped
+                {
+                    continue;
+                }
+                let infected = r.status == crate::scanner::ScanStatus::Infected;
+                let detail = r.detections.join("; ");
+                let action = if infected { "quarantined" } else { "alert" };
+                if infected {
+                    let _ = crate::quarantine::quarantine_file(&r.path, &r.sha256, &r.detections);
+                }
+                crate::history::record("watch", &r.path.to_string_lossy(), &detail, action);
+                let hw = hwnd_main();
+                if !hw.is_null() {
+                    tray_balloon(
+                        hw,
+                        "Aether: обнаружена угроза",
+                        &format!("{} — {}", r.path.display(), detail),
+                    );
+                }
+            }
+        }
+    }
+
+    fn read_clipboard_text(hwnd: HWND) -> Option<String> {
+        unsafe {
+            if OpenClipboard(hwnd) == 0 {
+                return None;
+            }
+            let h = GetClipboardData(CF_UNICODETEXT);
+            if h.is_null() {
+                CloseClipboard();
+                return None;
+            }
+            let ptr = GlobalLock(h);
+            if ptr.is_null() {
+                CloseClipboard();
+                return None;
+            }
+            let size = GlobalSize(h);
+            let count = size / 2;
+            let slice = std::slice::from_raw_parts(ptr as *const u16, count);
+            let end = slice.iter().position(|&c| c == 0).unwrap_or(slice.len());
+            let text = String::from_utf16_lossy(&slice[..end]);
+            GlobalUnlock(h);
+            CloseClipboard();
+            Some(text)
+        }
+    }
+
+    fn is_crypto_token(t: &str) -> bool {
+        let alnum = t.chars().all(|c| c.is_ascii_alphanumeric());
+        if !alnum {
+            return false;
+        }
+        if t.len() == 42 && t.starts_with("0x") && t[2..].chars().all(|c| c.is_ascii_hexdigit()) {
+            return true; // ETH / EVM
+        }
+        if (42..=62).contains(&t.len()) && (t.starts_with("bc1q") || t.starts_with("bc1p")) {
+            return true; // BTC bech32/taproot
+        }
+        if (26..=35).contains(&t.len())
+            && (t.starts_with('1') || t.starts_with('3'))
+            && !t.contains(['0', 'O', 'I', 'l'])
+        {
+            return true; // BTC legacy base58
+        }
+        if t.len() == 34 && t.starts_with('T') {
+            return true; // TRON
+        }
+        false
+    }
+
+    fn looks_like_crypto_address(s: &str) -> bool {
+        s.split_whitespace()
+            .map(|tok| tok.trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != ':'))
+            .any(is_crypto_token)
+    }
+
+    fn on_clipboard_update(hwnd: HWND) {
+        if !crate::config::pref("clipboard_guard") || game_mode_active() {
+            return;
+        }
+        let text = match read_clipboard_text(hwnd) {
+            Some(t) => t,
+            None => return,
+        };
+        {
+            let mut last = LAST_CLIP.lock().unwrap();
+            if *last == text {
+                return;
+            }
+            *last = text.clone();
+        }
+        let hits = crate::promptguard::analyze_text(&text);
+        if !hits.is_empty() {
+            crate::history::record("clipboard", "<clipboard>", &hits.join(", "), "alert");
+            tray_balloon(
+                hwnd,
+                "Aether: Prompt Injection",
+                &format!("В буфере обмена признаки атаки на ИИ: {}", hits.join(", ")),
+            );
+            return;
+        }
+        if looks_like_crypto_address(&text) {
+            crate::history::record("clipboard", "<clipboard>", "crypto address copied", "alert");
+            tray_balloon(
+                hwnd,
+                "Aether: криптоадрес",
+                "Текст похож на криптоадрес. Проверьте адрес перед отправкой: клипперы подменяют его после копирования.",
+            );
+            return;
+        }
+        if text.len() <= 8192 {
+            for tok in text.split_whitespace() {
+                let t = tok.trim();
+                if t.starts_with("http://") || t.starts_with("https://") {
+                    let (score, reasons) = crate::urlscan::lexical_score(t);
+                    if score >= 50 {
+                        crate::history::record("clipboard", t, &reasons.join("; "), "alert");
+                        tray_balloon(
+                            hwnd,
+                            "Aether: подозрительная ссылка",
+                            &format!("{} — {}", t, reasons.join("; ")),
+                        );
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    fn lolbin_check_tick() {
+        if !crate::config::pref("lolbin_guard") || game_mode_active() {
+            return;
+        }
+        const OFFICE: &[&str] = &["winword.exe", "excel.exe", "powerpnt.exe", "outlook.exe", "onenote.exe"];
+        const BROWSERS: &[&str] = &["chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe"];
+        const LOLBINS: &[&str] = &[
+            "rundll32.exe", "mshta.exe", "certutil.exe", "regsvr32.exe", "wscript.exe",
+            "cscript.exe", "bitsadmin.exe", "powershell.exe", "pwsh.exe", "curl.exe",
+        ];
+        let procs = crate::procscan::list_processes();
+        for p in &procs {
+            let name = p.name.to_lowercase();
+            if !LOLBINS.contains(&name.as_str()) {
+                continue;
+            }
+            let parent = p.parent.to_lowercase();
+            if !OFFICE.contains(&parent.as_str()) && !BROWSERS.contains(&parent.as_str()) {
+                continue;
+            }
+            let fresh = {
+                let seen_map = LOLBIN_SEEN
+                    .get_or_init(|| std::sync::Mutex::new(std::collections::HashSet::new()));
+                let mut seen = seen_map.lock().unwrap();
+                if seen.len() > 4096 {
+                    seen.clear();
+                }
+                seen.insert(p.pid)
+            };
+            if !fresh {
+                continue;
+            }
+            let detail = format!("{} (pid {}) запущен из {}", p.name, p.pid, p.parent);
+            crate::history::record("lolbin", &p.image, &detail, "alert");
+            let hw = hwnd_main();
+            if !hw.is_null() {
+                tray_balloon(hw, "Aether: LOLBin", &detail);
+            }
+        }
+    }
+
+    fn service_report(state: u32) {
+        let h = {
+            let g = SERVICE_HANDLE.lock().unwrap();
+            *g
+        };
+        if h == 0 {
+            return;
+        }
+        let st = SERVICE_STATUS {
+            dw_service_type: 0x10, // SERVICE_WIN32_OWN_PROCESS
+            dw_current_state: state,
+            dw_controls_accepted: if state == 4 { 0x1 | 0x4 } else { 0 },
+            dw_win32_exit_code: 0,
+            dw_service_specific_exit_code: 0,
+            dw_checkpoint: 0,
+            dw_wait_hint: 3000,
+        };
+        unsafe {
+            SetServiceStatus(h as HANDLE, &st);
+        }
+    }
+
+    extern "system" fn service_ctrl_handler(code: u32) {
+        match code {
+            1 | 5 => {
+                SERVICE_STOP.store(true, Ordering::SeqCst);
+            }
+            4 => service_report(4), // SERVICE_CONTROL_INTERROGATE
+            _ => {}
+        }
+    }
+
+    extern "system" fn service_main(_argc: u32, _argv: *mut LPCWSTR) {
+        unsafe {
+            let name = wide("AetherService");
+            let handle = RegisterServiceCtrlHandlerW(name.as_ptr(), Some(service_ctrl_handler));
+            if !handle.is_null() {
+                let mut g = SERVICE_HANDLE.lock().unwrap();
+                *g = handle as usize;
+            }
+        }
+        service_report(2); // START_PENDING
+        ensure_data();
+        start_native_watchers();
+        std::thread::spawn(|| {
+            while !SERVICE_STOP.load(Ordering::SeqCst) {
+                lolbin_check_tick();
+                std::thread::sleep(std::time::Duration::from_secs(10));
+            }
+        });
+        service_report(4); // RUNNING
+        while !SERVICE_STOP.load(Ordering::SeqCst) {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+        stop_native_watchers();
+        service_report(1); // STOPPED
+    }
+
+    pub fn run_service() -> ExitCode {
+        SERVICE_STOP.store(false, Ordering::SeqCst);
+        let name = wide("AetherService");
+        let entry = SERVICE_TABLE_ENTRYW {
+            lp_service_name: name.as_ptr(),
+            lp_service_proc: Some(service_main),
+        };
+        let null_entry = SERVICE_TABLE_ENTRYW {
+            lp_service_name: std::ptr::null(),
+            lp_service_proc: None,
+        };
+        let table = [entry, null_entry];
+        let ok = unsafe { StartServiceCtrlDispatcherW(table.as_ptr()) };
+        if ok != 0 {
+            ExitCode::from(0)
+        } else {
+            eprintln!("Aether: StartServiceCtrlDispatcherW failed (must be started by SCM)");
+            ExitCode::from(1)
+        }
     }
 
     pub fn run_app() -> ExitCode {
@@ -1829,6 +2378,7 @@ mod imp {
             SetTimer(hwnd, ID_TIMER_ANIM, TIMER_ANIM_MS, std::ptr::null_mut());
             SetTimer(hwnd, ID_TIMER_STATE, TIMER_STATE_MS, std::ptr::null_mut());
         }
+        start_native_watchers();
         tray_modify_tip(hwnd, "Aether — защита включена");
         message_loop()
     }
@@ -1842,4 +2392,9 @@ pub fn run_app() -> std::process::ExitCode {
 #[cfg(windows)]
 pub fn run_tray() -> std::process::ExitCode {
     imp::run_tray()
+}
+
+#[cfg(windows)]
+pub fn run_service() -> std::process::ExitCode {
+    imp::run_service()
 }

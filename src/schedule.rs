@@ -152,6 +152,8 @@ pub fn run_once(cfg: &mut ScheduleCfg) -> Result<RunSummary, String> {
     let opts = ScanOptions {
             use_yara: true,
             use_clam: true,
+            use_script_guard: true,
+            use_prompt_guard: true,
             use_neural: true,
         deep: false,
         jobs: None,

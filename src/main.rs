@@ -34,6 +34,11 @@ mod usbaudit;
 mod neural;
 mod yara;
 mod clam;
+mod bloom;
+mod amsi;
+mod scriptscan;
+mod promptguard;
+mod explain;
 mod winapp;
 mod netwatch;
 mod pack;
@@ -185,6 +190,9 @@ fn main() -> ExitCode {
     if args.len() >= 2 && args[1] == "--tray" {
         return winapp::run_tray();
     }
+    if args.len() >= 2 && args[1] == "--service-run" {
+        return winapp::run_service();
+    }
     if args.len() < 2 {
         #[cfg(windows)]
         {
@@ -225,6 +233,8 @@ fn main() -> ExitCode {
         "engines" => cmd_engines(),
         "standards" => cmd_standards(),
         "app" => winapp::run_app(),
+        "explain" => cmd_explain(&args[2..]),
+        "service" => cmd_service(&args[2..]),
         "net-mon" => cmd_net_mon(&args[2..]),
         "schedule" => schedule::run_cli(&args[2..]),
         "mail-scan" => cmd_mail_scan(&args[2..]),
@@ -356,6 +366,8 @@ fn cmd_scan(args: &[String]) -> ExitCode {
     let mut use_neural = config::pref("neural");
     let mut use_yara = config::pref("yara_engine");
     let mut use_clam = config::pref("clam_engine");
+    let mut use_script_guard = config::pref("script_guard");
+    let mut use_prompt_guard = config::pref("prompt_guard");
     let mut jobs: Option<usize> = None;
     let mut i = 0usize;
     while i < args.len() {
@@ -368,6 +380,8 @@ fn cmd_scan(args: &[String]) -> ExitCode {
             "--no-neural" => use_neural = false,
             "--no-yara" => use_yara = false,
             "--no-clam" => use_clam = false,
+            "--no-script-guard" => use_script_guard = false,
+            "--no-prompt-guard" => use_prompt_guard = false,
             "--jobs" => {
                 if let Some(v) = args.get(i + 1) {
                     jobs = v.parse().ok();
@@ -429,6 +443,8 @@ fn cmd_scan(args: &[String]) -> ExitCode {
     let opts = ScanOptions {
             use_yara: use_yara,
             use_clam: use_clam,
+            use_script_guard: use_script_guard,
+            use_prompt_guard: use_prompt_guard,
             use_neural: use_neural,
         deep,
         jobs,
@@ -1047,6 +1063,8 @@ fn cmd_mail_scan(args: &[String]) -> ExitCode {
     let opts = ScanOptions {
             use_yara: true,
             use_clam: true,
+            use_script_guard: true,
+            use_prompt_guard: true,
             use_neural: true,
         deep: false,
         jobs: None,
@@ -1682,6 +1700,8 @@ fn cmd_standards() -> ExitCode {
             let opts = scanner::ScanOptions {
                 use_yara: true,
                 use_clam: true,
+                use_script_guard: true,
+                use_prompt_guard: true,
                 use_neural: true,
                 use_heuristics: true,
                 scan_archives: true,
@@ -1717,4 +1737,131 @@ fn cmd_standards() -> ExitCode {
     line(quar_ok, "Quarantine isolation", "каталог доступен", true);
     println!("Итог: FAIL={}, WARN={}", fails, warns);
     if fails > 0 { ExitCode::FAILURE } else { ExitCode::SUCCESS }
+}
+
+
+fn cmd_explain(args: &[String]) -> ExitCode {
+    if args.first().map(|s| s.as_str()) == Some("--text") {
+        let text = args[1..].join(" ");
+        if text.is_empty() {
+            eprintln!("usage: aether explain --text <text>");
+            return ExitCode::from(2);
+        }
+        let mut any = false;
+        for hit in crate::promptguard::analyze_text(&text) {
+            any = true;
+            let d = format!("PromptGuard: prompt-injection patterns ({})", hit);
+            println!("{}
+", crate::explain::explain_detection(&d));
+        }
+        if let Some(v) = crate::scriptscan::analyze_str(&text, "<text>", false) {
+            any = true;
+            let d = format!("ScriptGuard(score {}): {}", v.score, v.reasons.join("; "));
+            println!("{}
+", crate::explain::explain_detection(&d));
+        }
+        if !any {
+            println!("Признаков prompt-инъекций и обфускации не найдено.");
+        }
+        return ExitCode::SUCCESS;
+    }
+    let target = match args.first() {
+        Some(p) => PathBuf::from(p),
+        None => {
+            eprintln!("usage: aether explain <file-or-dir> | aether explain --text <text>");
+            return ExitCode::from(2);
+        }
+    };
+    let db_path = self_protection::db_path();
+    let db = match signatures::SignatureDb::load(&db_path) {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("Cannot load signature database {}: {}\nRun `aether init` first.", db_path.display(), e);
+            return ExitCode::FAILURE;
+        }
+    };
+    let _guard = self_protection::TamperGuard::new();
+    let opts = scanner::ScanOptions {
+        use_heuristics: config::pref("heuristics"),
+        scan_archives: config::pref("scan_archives"),
+        cache: None,
+        deep: config::pref("deep_pe"),
+        jobs: None,
+        use_neural: config::pref("neural"),
+        use_yara: config::pref("yara_engine"),
+        use_clam: config::pref("clam_engine"),
+        use_script_guard: config::pref("script_guard"),
+        use_prompt_guard: config::pref("prompt_guard"),
+    };
+    let results = scanner::scan_path(&target, &db, &opts, &_guard);
+    let mut any = false;
+    for r in &results {
+        if r.status == scanner::ScanStatus::Clean {
+            continue;
+        }
+        any = true;
+        println!("{}
+", r.path.display());
+        for d in &r.detections {
+            println!("{}
+", crate::explain::explain_detection(d));
+        }
+    }
+    if !any {
+        println!("{}: угроз по всем движкам не найдено.", target.display());
+    }
+    ExitCode::SUCCESS
+}
+
+fn cmd_service(args: &[String]) -> ExitCode {
+    let sub = args.first().map(|s| s.as_str()).unwrap_or("status");
+    #[cfg(not(windows))]
+    {
+        let _ = sub;
+        eprintln!("Команда `aether service` доступна только в Windows.");
+        eprintln!("Использование: aether service install|remove|start|stop|status");
+        return ExitCode::from(2);
+    }
+    #[cfg(windows)]
+    {
+        use std::process::Command;
+        let exe = match std::env::current_exe() {
+            Ok(p) => p,
+            Err(e) => {
+                eprintln!("cannot locate current exe: {}", e);
+                return ExitCode::FAILURE;
+            }
+        };
+        let bin = format!("\"{}\" --service-run", exe.display());
+        let run = |a: &[&str]| -> ExitCode {
+            match Command::new("sc").args(a).output() {
+                Ok(o) => {
+                    print!("{}", String::from_utf8_lossy(&o.stdout));
+                    eprint!("{}", String::from_utf8_lossy(&o.stderr));
+                    if o.status.success() {
+                        ExitCode::SUCCESS
+                    } else {
+                        ExitCode::FAILURE
+                    }
+                }
+                Err(e) => {
+                    eprintln!("sc.exe failed: {}", e);
+                    ExitCode::FAILURE
+                }
+            }
+        };
+        return match sub {
+            "install" => run(&["create", "AetherService", "binPath=", &bin, "start=", "auto", "DisplayName=", "Aether Protection Service"]),
+            "remove" => run(&["delete", "AetherService"]),
+            "start" => run(&["start", "AetherService"]),
+            "stop" => run(&["stop", "AetherService"]),
+            "status" => run(&["query", "AetherService"]),
+            _ => {
+                eprintln!("usage: aether service install|remove|start|stop|status");
+                ExitCode::from(2)
+            }
+        };
+    }
+    #[allow(unreachable_code)]
+    ExitCode::SUCCESS
 }

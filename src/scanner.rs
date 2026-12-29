@@ -61,6 +61,10 @@ pub struct ScanOptions {
     pub use_yara: bool,
     /// ClamAV-format DB layer (hdb/ndb).
     pub use_clam: bool,
+    /// Obfuscated-script detector (PowerShell/VBS/JS tradecraft + AMSI on Windows).
+    pub use_script_guard: bool,
+    /// Prompt-injection patterns in text files.
+    pub use_prompt_guard: bool,
 }
 
 pub fn scan_path(
@@ -358,6 +362,37 @@ fn scan_bytes(name: &Path, data: &[u8], db: &SignatureDb, opts: &ScanOptions) ->
                 if status == ScanStatus::Clean {
                     status = ScanStatus::Suspicious;
                 }
+            }
+        }
+    }
+
+    if opts.use_script_guard && !data.is_empty() {
+        if let Some(v) = crate::scriptscan::analyze(data, name) {
+            detections.push(format!(
+                "ScriptGuard(score {}): {}",
+                v.score,
+                v.reasons.join("; ")
+            ));
+            if status == ScanStatus::Clean {
+                status = if v.score >= 7 {
+                    ScanStatus::Infected
+                } else {
+                    ScanStatus::Suspicious
+                };
+            }
+        }
+    }
+
+    if opts.use_prompt_guard && !data.is_empty() && crate::promptguard::is_textish(name, data) {
+        let text = String::from_utf8_lossy(&data[..data.len().min(256 * 1024)]);
+        let hits = crate::promptguard::analyze_text(&text);
+        if !hits.is_empty() {
+            detections.push(format!(
+                "PromptGuard: prompt-injection patterns ({})",
+                hits.join(", ")
+            ));
+            if status == ScanStatus::Clean {
+                status = ScanStatus::Suspicious;
             }
         }
     }

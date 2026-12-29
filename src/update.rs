@@ -35,6 +35,7 @@ enum SourceKind {
     BotvrijSha1,
     BotvrijMd5,
     ClamAvCvd,
+    UrlhausSha256,
 }
 
 struct Source {
@@ -75,6 +76,11 @@ const SOURCES: &[Source] = &[
         name: "ClamAV (multi-vendor)",
         url: "https://database.clamav.net/daily.cvd",
         kind: SourceKind::ClamAvCvd,
+    },
+    Source {
+        name: "Abuse.ch URLhaus",
+        url: "https://urlhaus.abuse.ch/downloads/text_reduced/",
+        kind: SourceKind::UrlhausSha256,
     },
 ];
 
@@ -265,6 +271,7 @@ fn parse_source(kind: SourceKind, bytes: &[u8]) -> Result<Vec<Sig>, String> {
         SourceKind::BotvrijSha1 => parse_botvrij(bytes, Algo::Sha1, "sha1"),
         SourceKind::BotvrijMd5 => parse_botvrij(bytes, Algo::Md5, "md5"),
         SourceKind::ClamAvCvd => parse_clamav_cvd(bytes),
+        SourceKind::UrlhausSha256 => parse_hexlist(bytes, Algo::Sha256, "URLhaus.Malware"),
     }
 }
 

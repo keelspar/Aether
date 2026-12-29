@@ -138,6 +138,20 @@ pub static SETTINGS: &[SettingDef] = &[
     SettingDef { key: "tray_autostart", default_on: true, group: "Прочее",
         label: "Автозагрузка с треем",
         desc: "Запускать Aether в трее при входе в систему" },
+    SettingDef { key: "bloom_filter", default_on: true, group: "Дополнительные движки",
+        label: "Bloom-фильтр хэшей", desc: "Быстрый предварительный фильтр SHA-256: мгновенно отсекает заведомо чистые файлы" },
+    SettingDef { key: "script_guard", default_on: true, group: "Дополнительные движки",
+        label: "Детектор обфусцированных скриптов", desc: "PowerShell/VBS/JS: кодирование, загрузка пейлоада, сокрытие; на Windows дополнительно AMSI" },
+    SettingDef { key: "amsi_scan", default_on: true, group: "Дополнительные движки",
+        label: "AMSI для скриптов (Windows)", desc: "Проверять скриптовый контент через Windows Antimalware Scan Interface, если доступен" },
+    SettingDef { key: "prompt_guard", default_on: true, group: "Дополнительные движки",
+        label: "Защита от Prompt Injection", desc: "Ищет инъекции инструкций в текстовых файлах и буфере обмена" },
+    SettingDef { key: "clipboard_guard", default_on: true, group: "Защита в реальном времени",
+        label: "Мониторинг буфера обмена", desc: "Проверка скопированного текста: фишинг-ссылки, prompt-инъекции, подмена криптоадресов" },
+    SettingDef { key: "lolbin_guard", default_on: true, group: "Защита в реальном времени",
+        label: "Контроль LOLBins", desc: "Предупреждения о certutil/mshta/rundll32 и др., запущенных из Office и браузеров" },
+    SettingDef { key: "game_mode", default_on: false, group: "Защита в реальном времени",
+        label: "Игровой режим", desc: "Пауза фонового мониторинга в полноэкранных играх" },
 ];
 
 pub fn setting_def(key: &str) -> Option<&'static SettingDef> {
