@@ -48,7 +48,7 @@ pub fn update_base() -> String {
     }
     let repo = match std::env::var("SENTINEL_AV_REPO") {
         Ok(v) if !v.trim().is_empty() => v.trim().to_string(),
-        _ => Config::load().get("github_repo", "lvxyt/Aether"),
+        _ => Config::load().get("github_repo", "keelspar/Aether"),
     };
     format!(
         "https://github.com/{}/releases/latest/download",

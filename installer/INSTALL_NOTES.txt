@@ -57,7 +57,7 @@ WHAT'S NEW IN 0.10.0
   labeled collections: sentinel-av.exe nn train --malware <dir> --clean <dir>
   A user-trained model (neural_model.bin in the data dir) overrides the
   bundled one. Disable with --no-neural. GUI: neural card + scan toggle.
-- Project published on GitHub as "Aether" (github.com/lvxyt/Aether);
+- Project published on GitHub as "Aether" (github.com/keelspar/Aether);
   signed self-update now points at that repository by default.
 
 WHAT'S NEW IN 0.9.0
