@@ -101,7 +101,7 @@ pub static SETTINGS: &[SettingDef] = &[
         desc: "Структурный анализ PE (импорты, секции, TLS, карвинг) в каждом скане" },
     SettingDef { key: "neural", default_on: true, group: "Дополнительные движки",
         label: "Нейросеть (ML-классификатор)",
-        desc: "ML-оценка файлов встроенной/пользовательской моделью nn" },
+        desc: "ML-оценка файлов: встроенная или своя модель" },
     SettingDef { key: "yara_engine", default_on: true, group: "Дополнительные движки",
         label: "Движок YARA",
         desc: "Правила YARA (встроенные + из папки правил пользователя)" },

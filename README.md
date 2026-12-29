@@ -1,6 +1,16 @@
 # Aether
 
-**Aether** (engine/binary name: `sentinel-av`) — open-source antivirus written from scratch in **Rust**, zero external crates. Includes signature/heuristic/deep-PE detection, a **neural-network classifier** (`nn`), sandbox detonation, driver-signature audit, persistence hunt, browser-extension and USB audits, DNS filtering, encrypted vault, and a web GUI.
+**Aether** — open-source antivirus written from scratch in **Rust**, zero external crates. Layers that run together on every file:
+
+- **Signatures** (SHA-256/MD5/SHA-1/hex patterns) with a **Bloom pre-filter**, multi-source feeds (ThreatDefence, botvrij.eu, ClamAV, Abuse.ch URLhaus)
+- **Heuristics + deep PE analysis** (sections, imports, TLS, mitigations, embedded-PE carving)
+- **Neural-network classifier** (`nn`, MLP over 48 features) — an additional layer, never a replacement
+- **YARA rules engine** (14 built-in rules + user rules) and **ClamAV-format databases** (.hdb/.hsb/.ndb)
+- **ScriptGuard** — obfuscated PowerShell/VBS/JS detection, on Windows also via **AMSI**
+- **PromptGuard** — prompt-injection patterns in files and clipboard
+- Sandbox detonation, driver-signature audit, persistence hunt, browser-extension and USB audits, DNS filtering, encrypted vault
+
+On Windows it ships as a **native tray application** (`aether app` / just `aether.exe`) with a flat black/blue UI, plus a watchdog **Windows service** and an optional **kernel sensor** — all registered by the installer. A web console (`aether gui`) is included too. Every component can be switched off individually (`aether settings`, GUI Settings page, or the tray app).
 
 The detection engine (archive unpacker, MD5/SHA-1/SHA-256/SHA-512,
 Ed25519 signature verification) is memory-safe and has no supply-chain
@@ -8,44 +18,71 @@ attack surface. Built-in **self-protection**: executable-integrity manifest,
 checksummed signature database, anti-tamper guard during scans, locked-down
 data directory (mode 0700) holding the quarantine.
 
+## Screenshots
+
+<p align="center"><img src="docs/screenshots/01-overview.png" alt="Aether overview: protection score, stats and 14-day detection chart" width="920"></p>
+
+| Threat journal | Component toggles |
+|---|---|
+| <img src="docs/screenshots/03-journal.png" alt="Threat journal" width="440"> | <img src="docs/screenshots/05b-components.png" alt="Component toggles" width="440"> |
+
+| Scan | Quarantine |
+|---|---|
+| <img src="docs/screenshots/02-scan.png" alt="Scan page" width="440"> | <img src="docs/screenshots/04-quarantine.png" alt="Quarantine" width="440"> |
+
+<p align="center"><img src="docs/screenshots/06-network.png" alt="Network page" width="760"></p>
+
+(The web console is shown; the native Windows app uses the same flat black/blue design.)
+
 ## Commands
 
 ```
-sentinel-av init                      create DB + integrity manifest + test samples
-sentinel-av update                    download fresh signatures from several feeds (+ DNS blocklist)
-sentinel-av scan <path> [options]     scan a file or directory
+aether init                      create DB + integrity manifest + test samples
+aether update                    download fresh signatures from several feeds (+ DNS blocklist)
+aether scan <path> [options]     scan a file or directory
     --quarantine                      move infected files to quarantine
     --no-heuristics                   disable heuristic analysis
     --no-archive                      do not unpack/scan inside archives
     --deep                            deep PE analysis (sections/imports/TLS/entropy/carving)
     --jobs N                          parallel scan worker threads (default: all cores)
     --no-neural                       disable the neural-network classifier layer
-sentinel-av gui [--port N]            web GUI dashboard (default http://127.0.0.1:8765)
-sentinel-av watch <paths> [options]   background auto-check of new/changed files
+aether gui [--port N]            web GUI dashboard (default http://127.0.0.1:8765)
+aether watch <paths> [options]   background auto-check of new/changed files
     --interval S                      polling interval in seconds (default 5)
     --quarantine                      auto-quarantine infected finds
-sentinel-av cve-scan [--ecosystem X]  check installed packages & settings against CVE DB
-sentinel-av dns-filter [--port 5353] [--upstream ip:53]   run AdGuard-style DNS filter
-sentinel-av dns-check <url|domain>    vet a link/domain (blocklist + live DNS resolution)
-sentinel-av self-update [--check]     signed self-update from GitHub Releases
-sentinel-av drivers                     kernel driver + signature audit (BYOVD watchlist)
-sentinel-av sandbox <file> [--seconds N] detonation sandbox (run ONLY in a VM/lab!)
-sentinel-av persist                     persistence hunt (Run keys, tasks, services, WMI, IFEO)
-sentinel-av extaudit                    browser extension audit
-sentinel-av usbaudit                    USB device audit (BadUSB heuristics)
-sentinel-av nn predict <files...>       neural-network scoring of files (ML layer)
-sentinel-av nn train --malware <dir> --clean <dir> [--epochs N] [--out <file>]
+aether cve-scan [--ecosystem X]  check installed packages & settings against CVE DB
+aether dns-filter [--port 5353] [--upstream ip:53]   run AdGuard-style DNS filter
+aether dns-check <url|domain>    vet a link/domain (blocklist + live DNS resolution)
+aether self-update [--check]     signed self-update from GitHub Releases
+aether drivers                     kernel driver + signature audit (BYOVD watchlist)
+aether sandbox <file> [--seconds N] detonation sandbox (run ONLY in a VM/lab!)
+aether persist                     persistence hunt (Run keys, tasks, services, WMI, IFEO)
+aether extaudit                    browser extension audit
+aether usbaudit                    USB device audit (BadUSB heuristics)
+aether nn predict <files...>       neural-network scoring of files (ML layer)
+aether nn train --malware <dir> --clean <dir> [--epochs N] [--out <file>]
                                         train the NN classifier on your own labeled samples
-sentinel-av nn info                     current model info (user-trained vs bundled)
-sentinel-av selfcheck                 run self-protection checks
-sentinel-av quarantine-list           list quarantined files
-sentinel-av quarantine-restore <id>   restore a quarantined file
-sentinel-av version
+aether nn info                     current model info (user-trained vs bundled)
+aether selfcheck                 run self-protection checks
+aether quarantine-list           list quarantined files
+aether quarantine-restore <id>   restore a quarantined file
+aether version
 ```
 
 Settings live in `~/.sentinel-av/config.txt` (`key=value`): `gui_port`,
 `dns_port`, `dns_upstream`, `watch_interval`, `github_repo` — half of them are
 also editable from the GUI.
+
+## Windows installation (installer, service, kernel sensor)
+
+`Aether-Setup.exe` installs `aether.exe` + `aether.ico` + `sentinel.sys`, creates Start Menu/Desktop shortcuts, enables tray autostart, and registers two auto-start services (best effort, admin rights):
+
+- **AetherService** (userspace, `aether service install|start|stop|status|remove`) — realtime folder monitoring, Clipboard Guard and LOLBin watch without a window.
+- **AetherSensor** (kernel, `sentinel.sys`) — file-system minifilter (altitude 321000, standard AV band), process/registry/WFP callbacks. **This build's driver is unsigned**: stock Windows (Secure Boot/HVCI) refuses to load it. The service entry is created anyway; enable test-signing (`bcdedit /set testsigning on`, reboot) for development, or ship an EV-signed `.sys` for production. The installer never weakens signature enforcement silently.
+
+Anti-cheat compatibility is a design rule for the sensor: VM-access stripping applies **only** to a small protected set (lsass, browsers, …); if either side of a handle open is a known anti-cheat component (EAC/BattlEye/Vanguard/Ricochet/FACEIT), the driver does nothing; game processes are never touched, nothing is injected or killed. Details in `installer/INSTALL_NOTES.txt`.
+
+New-ish commands: `aether explain <path>` / `aether explain --text ...` (offline plain-language verdict explanations), `aether settings`, `aether engines`, `aether standards`, `aether service ...`.
 
 ## Web GUI (`gui`)
 
@@ -90,9 +127,9 @@ AdGuard-style local DNS server: domains from the blocklist
 (`0.0.0.0`/`||domain^`/plain formats; www-independent suffix matching) get
 `NXDOMAIN`, everything else is forwarded to the upstream resolver
 (`/etc/resolv.conf` first nameserver, fallback 8.8.8.8). The blocklist
-(≈86k domains, StevenBlack hosts) is refreshed by `sentinel-av update`.
+(≈86k domains, StevenBlack hosts) is refreshed by `aether update`.
 
-To enable system-wide: run `sentinel-av dns-filter --port 53` (root) and put
+To enable system-wide: run `aether dns-filter --port 53` (root) and put
 `nameserver 127.0.0.1` in `/etc/resolv.conf`; or point a browser's DOH/DNS
 settings at 127.0.0.1:5353.
 
@@ -127,14 +164,14 @@ is regression-tested against real zlib streams (`src/fixtures/`).
 Free (self-generated) signature scheme — no paid code-signing certificate:
 
 1. Publish a GitHub Release containing `release.json`
-   (`{"version","binary","sha256","notes"}`), the `sentinel-av-linux-x64`
+   (`{"version","binary","sha256","notes"}`), the `aether-linux-x64`
    binary, and `release.json.sig` — the Ed25519 signature of the exact
    manifest bytes, made **offline** with `tools/sign_release.py sign`.
-2. `sentinel-av self-update` downloads manifest + signature from
+2. `aether self-update` downloads manifest + signature from
    `github.com/<repo>/releases/latest/download`, verifies the signature with
    the public key embedded in the binary (`EMBEDDED_PUBKEY_HEX` in
    `src/self_update.rs`), checks the binary's SHA-256 against the signed
-   manifest, backs up the current binary to `sentinel-av.bak` and atomically
+   manifest, backs up the current binary to `aether.bak` and atomically
    renames the new one into place. `--check` only reports availability.
 
 Set your repo via `github_repo` in config.txt or `SENTINEL_AV_REPO`
@@ -154,16 +191,16 @@ and a vector signed by the project key.
 
 ```bash
 cargo build --release
-./target/release/sentinel-av init
-./target/release/sentinel-av update
-./target/release/sentinel-av scan test_samples
-./target/release/sentinel-av scan test_archives    # EICAR hidden inside zip/gzip
-./target/release/sentinel-av gui                   # open http://127.0.0.1:8765
-./target/release/sentinel-av watch ~/Downloads     # background auto-check
-./target/release/sentinel-av cve-scan              # CVE audit with fix proposals
-./target/release/sentinel-av dns-filter --port 5353
-./target/release/sentinel-av dns-check https://example.com
-./target/release/sentinel-av selfcheck
+./target/release/aether init
+./target/release/aether update
+./target/release/aether scan test_samples
+./target/release/aether scan test_archives    # EICAR hidden inside zip/gzip
+./target/release/aether gui                   # open http://127.0.0.1:8765
+./target/release/aether watch ~/Downloads     # background auto-check
+./target/release/aether cve-scan              # CVE audit with fix proposals
+./target/release/aether dns-filter --port 5353
+./target/release/aether dns-check https://example.com
+./target/release/aether selfcheck
 ```
 
 Exit codes: `0` clean/OK · `1` infections/CVE findings/blocked link ·
@@ -210,7 +247,7 @@ Exit codes: `0` clean/OK · `1` infections/CVE findings/blocked link ·
 **Работа офлайн**
 - Подписанные офлайн-паки сигнатур: `tools/make_pack.py` собирает zip
   (`signatures.db` + `dns_blocklist.txt` + `manifest.json` + Ed25519-подпись манифеста).
-- `sentinel-av update --offline pack.zip` — проверка подписи и SHA-256 файлов пака,
+- `aether update --offline pack.zip` — проверка подписи и SHA-256 файлов пака,
   атомарная установка с `.bak`, сброс кэша сканирования. Подделка отклоняется, старая БД не трогается.
 
 **Постоянная проверка USB (`usb-guard`)**
@@ -225,7 +262,7 @@ Exit codes: `0` clean/OK · `1` infections/CVE findings/blocked link ·
 
 **Сборка под Windows + установщик .exe**
 - Кросс-сборка `x86_64-pc-windows-gnu` (rustc + zig cc; release с `panic = "abort"`).
-- Установщик на чистом Rust (`installer/stub.rs`): встраивает `sentinel-av.exe`,
+- Установщик на чистом Rust (`installer/stub.rs`): встраивает `aether.exe`,
   ставит в `%ProgramFiles%\Sentinel AV` (фолбэк — `%LOCALAPPDATA%`), создаёт ярлыки,
   пишет README. Итог: `SentinelAV-Setup.exe` (~2.4 МБ).
 
