@@ -21,7 +21,7 @@
     "electron-updater": "^6.3.9"
   },
   "devDependencies": {
-    "@capacitor/cli": "^6.1.2",
+    "@capacitor/cli": "^9.2.1",
     "electron": "^31.3.0",
     "electron-builder": "^24.13.3"
   },
