@@ -1,0 +1,18 @@
+[package]
+name = "sentinel-av"
+version = "0.10.0"
+edition = "2021"
+description = "Sentinel AV — open-source antivirus engine in Rust (clean-room rewrite of ClamAV's architecture) with self-protection"
+license = "MIT OR Apache-2.0"
+
+# Zero external dependencies on purpose: smaller supply-chain attack surface.
+[dependencies]
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+incremental = false
+debug = false

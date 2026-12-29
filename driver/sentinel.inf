@@ -1,0 +1,60 @@
+; Sentinel AV kernel driver INF (minifilter + WFP).
+; Install (test-signing mode):
+;   bcdedit /set testsigning on
+;   rundll32.exe setupapi.dll,InstallHinfSection DefaultInstall 0 sentinel.inf
+; or build the catalog + sign with your own certificate for production:
+;   inf2cat /driver:. /os:10_X64
+;   signtool sign /fd SHA256 /f sentinel.pfx sentinel.sys sentinel.cat
+;
+; Note: the driver loads fine via `sc create sentinel type= kernel ...`
+; too, but the minifilter altitude registration below needs this INF.
+
+[Version]
+Signature   = "$WINDOWS NT$"
+Provider    = %Provider%
+DriverVer   = 12/29/2026,0.2.0.0
+Class       = ActivityMonitor
+ClassGuid   = {b86dff51-a31e-4bac-babb-874d4705f68d}
+CatalogFile = sentinel.cat
+
+[DestinationDirs]
+DefaultDestDir = 12
+
+[SourceDisksNames.amd64]
+1 = %DiskName%,,,
+
+[SourceDisksFiles]
+sentinel.sys = 1,,
+
+[Manufacturer]
+%Provider% = Devices, NTamd64
+
+[Devices.NTamd64]
+%DeviceDesc% = ServiceInstall, Root\SentinelAV
+
+[ServiceInstall]
+DisplayName    = %ServiceName%
+Description    = %ServiceDesc%
+ServiceBinary  = %12%\sentinel.sys
+ServiceType    = 2     ; FILE_SYSTEM_DRIVER
+StartType      = 2     ; AUTO_START (demand-load also works via sc create)
+ErrorControl   = 1
+LoadOrderGroup = "FSFilter Activity Monitor"
+Dependencies   = FltMgr
+ServiceAccount = LocalSystem
+
+AddReg = ServiceInstall.AddReg
+
+[ServiceInstall.AddReg]
+HKR,Instances,DefaultInstance,0x00000000,%InstanceName%
+HKR,Instances\%InstanceName%,Altitude,0x00000000,%Altitude%
+HKR,Instances\%InstanceName%,Flags,0x00000001,0x00000000
+
+[Strings]
+Provider     = "Sentinel AV Project"
+DiskName     = "Sentinel AV Driver"
+DeviceDesc   = "Sentinel AV Kernel Driver"
+ServiceName  = "SentinelAV"
+ServiceDesc  = "Sentinel AV kernel driver: file/process/registry/network protection"
+InstanceName = "SentinelAV Instance"
+Altitude     = "321000"

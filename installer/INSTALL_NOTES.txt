@@ -1,0 +1,193 @@
+Sentinel AV 0.2.0 — README
+==========================
+
+Open-source antivirus engine written from scratch in safe Rust
+(zero external crates). This folder contains sentinel-av.exe.
+
+FIRST RUN (open cmd.exe in this folder)
+  sentinel-av.exe init
+  sentinel-av.exe update
+      Online signature update from several threat-intel feeds
+      (ThreatDefence, botvrij.eu/NCSC, ClamAV, StevenBlack DNS list).
+
+OFFLINE MODE (air-gapped machine)
+  Copy sentinel-pack.zip from USB and run:
+      sentinel-av.exe update --offline sentinel-pack.zip
+  The pack is verified with an embedded Ed25519 signature and SHA-256
+  hashes from the signed manifest before anything is installed.
+  A tampered pack is rejected and the current database is kept.
+
+DAILY USE
+  sentinel-av.exe scan C:\path\to\check [--quarantine]
+  sentinel-av.exe watch C:\Users\you\Downloads   background auto-check
+  sentinel-av.exe usb-guard [--quarantine]       scan every newly attached USB drive
+  sentinel-av.exe net-scan                       list LAN devices, gateway check
+  sentinel-av.exe netwatch                       MITM / ARP-spoof / DNS-tamper alerts
+  sentinel-av.exe gui                            dashboard at http://127.0.0.1:8765
+  sentinel-av.exe cve-scan                       vulnerable software audit (OSV)
+  sentinel-av.exe dns-filter / dns-check <url>   AdGuard-style DNS blocking
+  sentinel-av.exe selfcheck                      self-protection integrity check
+  sentinel-av.exe smart-scan                     health check + protection score
+  sentinel-av.exe pwcheck <password>             breach-database password check
+  sentinel-av.exe backups                        ransomware rollback snapshots
+  sentinel-av.exe vault <cmd>                    encrypted password vault + TOTP 2FA
+  sentinel-av.exe pwgen [len]                    strong password generator
+  sentinel-av.exe wifi / netcheck                Wi-Fi audit / network health check
+  sentinel-av.exe privacy [--apply]              browser cache cleaner
+  sentinel-av.exe urlscan <url>                  anti-phishing URL analysis
+  sentinel-av.exe wifi-scan                      nearby Wi-Fi audit (evil-twin)
+  sentinel-av.exe breachcheck <email>            email breach check (HIBP key)
+  sentinel-av.exe camcheck [--deny-all]          webcam/mic consent audit
+  sentinel-av.exe encrypt|decrypt <file>         file encryption (SENTINEL_FILE_PW)
+  sentinel-av.exe kids on|off|add|list|status    parental DNS time-window profile
+  sentinel-av.exe drivers                      kernel driver + signature audit
+  sentinel-av.exe sandbox <file> [--seconds N] detonation sandbox (VM only!)
+  sentinel-av.exe persist                      persistence hunt (Autoruns-like)
+  sentinel-av.exe extaudit                     browser extension audit
+  sentinel-av.exe usbaudit                     USB device audit (BadUSB)
+  sentinel-av.exe nn predict <files...>        Neural-network scoring (ML)
+  sentinel-av.exe nn train --malware <dir> --clean <dir>  Train NN classifier
+  sentinel-av.exe scan <path> [--deep] [--jobs N]  deep/parallel scanning
+
+WHAT'S NEW IN 0.10.0
+- Neural network detector (`nn`): hand-written MLP classifier (pure Rust,
+  zero dependencies) scores every file from 48 features (entropy, byte
+  histogram, string/keyword stats, deep PE features) on top of signatures
+  and heuristics. Bundled pretrained model included; train your own on
+  labeled collections: sentinel-av.exe nn train --malware <dir> --clean <dir>
+  A user-trained model (neural_model.bin in the data dir) overrides the
+  bundled one. Disable with --no-neural. GUI: neural card + scan toggle.
+- Project published on GitHub as "Aether" (github.com/lvxyt/Aether);
+  signed self-update now points at that repository by default.
+
+WHAT'S NEW IN 0.9.0
+- Deep PE analysis (--deep in scan): sections, imports, TLS callbacks,
+  mitigations (ASLR/NX/CFG), entropy/packing, overlay, embedded PE carving.
+- Parallel scanning: --jobs N thread pool for folders and ZIP archives
+  (GUI: deep checkbox + jobs field). Full scans are several times faster.
+- Process scan v2: per-process CPU% (two-sample) and RWX memory region
+  counts — miner and injection hunting.
+- Driver audit (`drivers`): loaded kernel drivers, signature states,
+  unsigned/test-signed/BYOVD-watchlist/user-writable-path flags, plus
+  Secure Boot / testsigning / lockdown enforcement status.
+- Sandbox detonation (`sandbox <file>`): run a suspect file in an isolated
+  folder with time limit; watch dropped files, children, TCP endpoints;
+  verdict score. Run only in a VM/lab — network is monitored, not blocked.
+- Persistence hunt (`persist`): Run keys, scheduled tasks, services, WMI
+  filters, IFEO, AppInit/AppCert, startup folders (+ Linux autostart/cron).
+- Browser extension audit (`extaudit`): dangerous permissions per extension.
+- USB device audit (`usbaudit`): BadUSB/HID heuristics, known-good list.
+- All new features also in the GUI (protection tab + new cards).
+
+WHAT'S NEW IN 0.8.0
+  * Anti-phishing URL scanner (urlscan): lexical signals (homograph
+    punycode, brand spoofing, IP hosts, shorteners) + fetched-page
+    heuristics (password forms posting off-domain, impersonation,
+    urgency dark patterns, hidden iframes, miners).
+  * Wi-Fi environment audit (wifi-scan): nearby APs with signal and
+    auth; flags open/WEP/TKIP networks and evil-twin SSID duplicates.
+  * Email breach monitoring (breachcheck) via HIBP API v3 — needs a
+    free HIBP key (hibp_api_key in config.txt).
+  * Webcam/mic consent audit (camcheck): per-app Windows
+    CapabilityAccessManager permissions + one-click deny-all.
+  * File encryption (encrypt/decrypt, SVFC container, optional
+    --shred-after) — also in the GUI vault page.
+  * Parental control: kids DNS profile with a configurable time
+    window (kids_domains.txt starts with 22 social/video/game
+    domains; fully editable).
+  * Deeper hardening audit: Secure Boot, HVCI/Memory Integrity,
+    SMBv1, LLMNR, TPM presence (auto-fix where safe, Windows).
+  * Build strongly optimized: fat LTO + size optimization + symbol
+    stripping + codegen-units=1. Windows exe 2.05 MB -> ~1.35 MB.
+
+WHAT'S NEW IN 0.7.0
+  * Password vault (GUI + CLI): ChaCha20-encrypted local vault
+    (PBKDF2-HMAC-SHA512, 60k iterations) with TOTP 2FA codes and a
+    live countdown, plus a built-in password generator. Master
+    password: SENTINEL_VAULT_PW env var (CLI) or GUI field.
+  * Network extras: LAN device inspector, saved Wi-Fi networks
+    audit (keys never read), one-click network health check
+    (gateway, DNS timing, HTTPS, public IP).
+  * Privacy cleaner: browser cache (Chrome/Edge/Brave/Firefox)
+    size report and cleanup — history/passwords untouched.
+  * GUI redesigned: animated dark glass interface — animated
+    protection-score ring on the Overview page, counting stat
+    cards, growing chart bars, staggered card/row entrances,
+    animated progress bars and toasts.
+
+WHAT'S NEW IN 0.6.0
+  * Smart Scan + Protection Score: one-click health check (files,
+    processes with code-signing verdicts, autostart, LAN devices,
+    CVE audit, Secure Boot) with a 0-100 security score. Also in the
+    GUI dashboard.
+  * Ransomware remediation: sentinel-av watch --backup snapshots
+    watched files (10 versions, <=50 MB each); restore any of them
+    with: sentinel-av.exe backups restore <id>
+  * Password security: pwcheck checks passwords against the Have I
+    Been Pwned breach corpus (k-anonymity - the password itself never
+    leaves the PC) plus a local strength meter.
+  * Optimizer toolkit: clean (temp junk, dry-run by default), large
+    (biggest files), dupes (SHA-256 duplicates), shred (multi-pass
+    secure erase), privfind (files containing payment-card numbers).
+  * Network Inspector: NET-devices inventory with MAC vendors;
+    apps = installed-software list; signcheck = Authenticode check.
+  * Stronger heuristics: Cobalt Strike / Meterpreter strings,
+    process-injection APIs, credential-dumping and keylogger TTPs,
+    ransomware-note phrases, WMI/PowerShell downloaders.
+
+WHAT'S NEW IN 0.5.0
+  * Cloud reputation checks (VirusTotal-style): look any file's SHA-256
+    up in multi-engine databases — VirusTotal v3, plus optional
+    MalwareBazaar. Needs a free API key (virustotal.com/gui/join-us);
+    set it in the GUI Settings page or vt_api_key=... in config.txt.
+      sentinel-av.exe vt <file|sha256>          single lookup
+      sentinel-av.exe vt <file> --submit        upload unknown file
+      sentinel-av.exe vt-scan <path> [--all]    local scan + cloud check
+    Transport is the built-in Windows curl.exe — no extra installs.
+  * Bug-fix pass from a full audit: scan-root exclusions, threat-only
+    statistics, registry enumeration, process self-flagging, temp-file
+    collisions in mail scanning, mutex poisoning resilience.
+
+WHAT'S NEW IN 0.4.0
+  * Web dashboard rewritten: sidebar sections Overview / Scan / Threat
+    Journal / Quarantine / Processes / Network / Startup / Schedule /
+    Network Protection / Settings, detection chart (14 days), live
+    process scan with kill, connection monitor with IP blocking,
+    autostart manager, scheduler, exclusions editor.
+  * Exclusions (whitelist): sentinel-av.exe exclude add path|ext|hash
+  * Threat journal:          sentinel-av.exe history
+  * Autostart manager:       sentinel-av.exe startup list|disable|enable
+  * Running-process scanner: sentinel-av.exe proc-scan / proc-kill <pid>
+  * Network monitor:         sentinel-av.exe net-mon [block <ip>]
+  * Scheduled scans:         sentinel-av.exe schedule set --every 24
+  * Mailbox scanner:         sentinel-av.exe mail-scan file.eml
+  * Ransomware canaries:     sentinel-av.exe watch <folders> --canary
+  * GUI endpoint for mail-aware scanning (.eml/.mbox attachments).
+
+KERNEL DRIVER (sentinel.sys) — OPTIONAL, needs test-signing or a signed build
+  The exe also installs sentinel.sys next to sentinel-av.exe. To load it:
+    1) Enable test signing (reboot required):
+         bcdedit /set testsigning on
+    2) In an elevated cmd.exe in the install folder:
+         sentinel-av.exe driver install
+         sentinel-av.exe driver start
+    3) Run the verdict agent in an elevated window and leave it open:
+         sentinel-av.exe driver --quarantine
+       The driver then intercepts file execution/writes, process creation,
+       autostart registry writes and strips VM handles; the agent scans
+       and answers allow/block/quarantine. Without the agent running the
+       driver stays transparent (no blocking).
+    4) Optional IP blocking:
+         sentinel-av.exe driver push-ips blocked_ips.txt
+  Stop/uninstall: sentinel-av.exe driver stop / remove.
+  Production use requires a code-signed driver (EV cert + Microsoft
+  attestation); an unsigned .sys will not load otherwise.
+
+SECURITY NOTES
+  * The GUI has NO authentication and binds all interfaces. Use it only on
+    a trusted network / localhost; do not port-forward it to the Internet.
+  * Sentinel AV is a userspace scanner (like ClamAV): it does not install a
+    kernel driver, so it cannot intercept processes the way Kaspersky /
+    Defender do. Run it as a second opinion alongside your main AV.
+  * Keep signatures fresh: run `update` daily, or import a new offline
+    pack. The database file is checksum-protected against tampering.
