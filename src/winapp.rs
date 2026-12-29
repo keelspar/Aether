@@ -342,7 +342,7 @@ mod imp {
     static ICON_HANDLE: std::sync::Mutex<usize> = std::sync::Mutex::new(0);
 
     fn with_state<R>(f: impl FnOnce(&mut AppState) -> R) -> R {
-        let mut g = STATE.lock().unwrap();
+        let mut g = STATE.lock().unwrap_or_else(|e| e.into_inner());
         let st = g.get_or_insert_with(|| AppState {
             page: 0, hov_nav: -1, hov_set: -1, down_set: -1, hov_card: -1,
             scroll_set: 0, scan: None, blink: false,
@@ -353,12 +353,12 @@ mod imp {
     }
 
     fn hwnd_main() -> HWND {
-        let g = HWND_MAIN.lock().unwrap();
+        let g = HWND_MAIN.lock().unwrap_or_else(|e| e.into_inner());
         *g as HWND
     }
 
     fn set_hwnd_main(h: HWND) {
-        *HWND_MAIN.lock().unwrap() = h as usize;
+        *HWND_MAIN.lock().unwrap_or_else(|e| e.into_inner()) = h as usize;
     }
 
     fn maybe_refresh_caches() {
@@ -518,7 +518,7 @@ mod imp {
 
     fn icon_handle() -> HICON {
         {
-            let g = ICON_HANDLE.lock().unwrap();
+            let g = ICON_HANDLE.lock().unwrap_or_else(|e| e.into_inner());
             if *g != 0 { return *g as HICON; }
         }
         let mut h: HICON = std::ptr::null_mut();
@@ -534,14 +534,64 @@ mod imp {
         }
         if h.is_null() {
             unsafe {
-                h = LoadIconW(std::ptr::null_mut(), 32513usize as LPCWSTR);
+                h = LoadIconW(std::ptr::null_mut(), 32512usize as LPCWSTR);
             }
         }
         {
-            let mut g = ICON_HANDLE.lock().unwrap();
+            let mut g = ICON_HANDLE.lock().unwrap_or_else(|e| e.into_inner());
             *g = h as usize;
         }
         h
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn FreeConsole() -> i32;
+        fn GetLastError() -> DWORD;
+        fn SetLastError(code: DWORD);
+        fn CreateMutexW(attrs: *mut std::ffi::c_void, initial_owner: i32, name: LPCWSTR) -> *mut std::ffi::c_void;
+        fn FindWindowW(class_name: LPCWSTR, window_name: LPCWSTR) -> HWND;
+    }
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn BringWindowToTop(hwnd: HWND) -> i32;
+    }
+
+    const ERROR_ALREADY_EXISTS_183: DWORD = 183;
+    static INSTANCE_MUTEX: std::sync::Mutex<usize> = std::sync::Mutex::new(0);
+
+    /// Detach from the parent console so closing the installer's (or a
+    /// terminal's) console window can never kill the tray/UI process.
+    fn detach_console() {
+        unsafe { let _ = FreeConsole(); }
+    }
+
+    /// True when another Aether instance is already running; activates
+    /// its window instead of spawning a second tray icon.
+    fn claim_single_instance() -> bool {
+        unsafe {
+            SetLastError(0);
+            let name = wide("AetherSingleInstance");
+            let h = CreateMutexW(std::ptr::null_mut(), 0, name.as_ptr());
+            if h.is_null() { return false; }
+            {
+                let mut g = INSTANCE_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+                *g = h as usize;
+            }
+            if GetLastError() == ERROR_ALREADY_EXISTS_183 {
+                let cls = wide("AetherMainWindow");
+                let hwnd = FindWindowW(cls.as_ptr(), std::ptr::null());
+                if !hwnd.is_null() {
+                    ShowWindow(hwnd, 9); // SW_RESTORE
+                    BringWindowToTop(hwnd);
+                    SetForegroundWindow(hwnd);
+                }
+                true
+            } else {
+                false
+            }
+        }
     }
 
     fn tray_data(hwnd: HWND) -> NOTIFYICONDATAW {
@@ -556,16 +606,24 @@ mod imp {
         ni
     }
 
-    fn tray_add(hwnd: HWND) {
-        if TRAY_ADDED.swap(true, Ordering::SeqCst) { return; }
+    fn tray_add(hwnd: HWND) -> bool {
+        if TRAY_ADDED.swap(true, Ordering::SeqCst) { return true; }
         unsafe {
             let mut ni = tray_data(hwnd);
             ni.u_flags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_STATE;
             ni.dw_state = if TRAY_VISIBLE.load(Ordering::SeqCst) { 0 } else { NIS_HIDDEN };
             ni.dw_state_mask = NIF_STATE;
-            Shell_NotifyIconW(NIM_ADD, &mut ni);
+            if Shell_NotifyIconW(NIM_ADD, &mut ni) != 0 {
+                ni.u_timeout_or_version = NOTIFYICON_VERSION;
+                let _ = Shell_NotifyIconW(NIM_SETVERSION, &mut ni);
+                return true;
+            }
+            // Some shells reject the first NIM_ADD until the version is set: retry once.
             ni.u_timeout_or_version = NOTIFYICON_VERSION;
-            Shell_NotifyIconW(NIM_SETVERSION, &mut ni);
+            let _ = Shell_NotifyIconW(NIM_SETVERSION, &mut ni);
+            if Shell_NotifyIconW(NIM_ADD, &mut ni) != 0 { return true; }
+            TRAY_ADDED.store(false, Ordering::SeqCst);
+            false
         }
     }
 
@@ -1525,6 +1583,17 @@ mod imp {
     }
 
     extern "system" fn wnd_proc(hwnd: HWND, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT {
+        // A panic anywhere in message handling must never take the tray
+        // process down (unwinding across an FFI boundary aborts it).
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            wnd_proc_inner(hwnd, msg, w, l)
+        })) {
+            Ok(r) => r,
+            Err(_) => unsafe { DefWindowProcW(hwnd, msg, w, l) },
+        }
+    }
+
+    fn wnd_proc_inner(hwnd: HWND, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT {
         match msg {
             WM_CREATE => 0,
             WM_PAINT => {
@@ -1877,7 +1946,7 @@ mod imp {
             );
             if hwnd.is_null() { return None; }
             set_hwnd_main(hwnd);
-            tray_add(hwnd);
+            let _ = tray_add(hwnd);
             let _ = AddClipboardFormatListener(hwnd);
             if tray_only {
                 ShowWindow(hwnd, SW_HIDE);
@@ -2184,7 +2253,7 @@ mod imp {
             None => return,
         };
         {
-            let mut last = LAST_CLIP.lock().unwrap();
+            let mut last = LAST_CLIP.lock().unwrap_or_else(|e| e.into_inner());
             if *last == text {
                 return;
             }
@@ -2251,7 +2320,7 @@ mod imp {
             let fresh = {
                 let seen_map = LOLBIN_SEEN
                     .get_or_init(|| std::sync::Mutex::new(std::collections::HashSet::new()));
-                let mut seen = seen_map.lock().unwrap();
+                let mut seen = seen_map.lock().unwrap_or_else(|e| e.into_inner());
                 if seen.len() > 4096 {
                     seen.clear();
                 }
@@ -2271,7 +2340,7 @@ mod imp {
 
     fn service_report(state: u32) {
         let h = {
-            let g = SERVICE_HANDLE.lock().unwrap();
+            let g = SERVICE_HANDLE.lock().unwrap_or_else(|e| e.into_inner());
             *g
         };
         if h == 0 {
@@ -2306,7 +2375,7 @@ mod imp {
             let name = wide("AetherService");
             let handle = RegisterServiceCtrlHandlerW(name.as_ptr(), Some(service_ctrl_handler));
             if !handle.is_null() {
-                let mut g = SERVICE_HANDLE.lock().unwrap();
+                let mut g = SERVICE_HANDLE.lock().unwrap_or_else(|e| e.into_inner());
                 *g = handle as usize;
             }
         }
@@ -2328,6 +2397,7 @@ mod imp {
     }
 
     pub fn run_service() -> ExitCode {
+        detach_console();
         SERVICE_STOP.store(false, Ordering::SeqCst);
         let name = wide("AetherService");
         let entry = SERVICE_TABLE_ENTRYW {
@@ -2349,11 +2419,14 @@ mod imp {
     }
 
     pub fn run_app() -> ExitCode {
+        detach_console();
+        if claim_single_instance() { return ExitCode::from(0); }
         ensure_data();
         let hwnd = match create_main_window(false) {
             Some(h) => h,
             None => {
-                eprintln!("Aether: failed to create main window");
+                let code = unsafe { GetLastError() };
+                msg_box(std::ptr::null_mut(), &format!("Не удалось создать окно Aether (ошибка Windows {code}).\nЗапустите aether.exe из командной строки, чтобы увидеть подробности."), true);
                 return ExitCode::from(1);
             }
         };
@@ -2366,11 +2439,14 @@ mod imp {
     }
 
     pub fn run_tray() -> ExitCode {
+        detach_console();
+        if claim_single_instance() { return ExitCode::from(0); }
         ensure_data();
         let hwnd = match create_main_window(true) {
             Some(h) => h,
             None => {
-                eprintln!("Aether: failed to create tray window");
+                let code = unsafe { GetLastError() };
+                msg_box(std::ptr::null_mut(), &format!("Не удалось запустить Aether в трее (ошибка Windows {code}).\nЗапустите aether.exe из командной строки, чтобы увидеть подробности."), true);
                 return ExitCode::from(1);
             }
         };
@@ -2380,6 +2456,7 @@ mod imp {
         }
         start_native_watchers();
         tray_modify_tip(hwnd, "Aether — защита включена");
+        tray_balloon(hwnd, "Aether работает в трее", "Защита активна. Двойной клик по значку у часов открывает окно; правый клик — меню.");
         message_loop()
     }
 }

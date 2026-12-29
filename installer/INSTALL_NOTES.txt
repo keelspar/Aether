@@ -243,3 +243,21 @@ SECURITY NOTES
     Defender do. Run it as a second opinion alongside your main AV.
   * Keep signatures fresh: run `update` daily, or import a new offline
     pack. The database file is checksum-protected against tampering.
+
+
+0.12.1 FIXES (installer / tray)
+================================
+- Setup shows a UAC prompt: click Yes to install into Program Files and
+  register the AetherSensor/AetherService Windows services. Declining
+  installs per-user (LOCALAPPDATA\Aether) with tray/autostart/shortcuts
+  but without the services - the installer tells you which mode it used.
+- After install the tray icon appears next to the clock (click the ^
+  overflow arrow if Windows hides it). Double-click opens the native
+  Aether window; right-click shows the tray menu. The web dashboard is
+  optional: `aether.exe gui` (http://127.0.0.1:8765).
+- If SmartScreen says "Windows protected your PC": click
+  "More info" -> "Run anyway" (the installer is unsigned, reputation
+  based; there is no EV certificate yet).
+- If your antivirus deletes aether.exe right after Setup extracts it,
+  add the install folder to its exclusions and run Setup again - the
+  installer now detects and reports this instead of claiming success.

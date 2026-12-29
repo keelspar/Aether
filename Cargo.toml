@@ -1,6 +1,6 @@
 [package]
 name = "sentinel-av"
-version = "0.12.0"
+version = "0.12.1"
 edition = "2021"
 description = "Aether — open-source antivirus in Rust: signatures, heuristics, deep PE, neural net, YARA and ClamAV-format engines, native tray app"
 license = "MIT OR Apache-2.0"
