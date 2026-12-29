@@ -150,6 +150,8 @@ pub fn run_once(cfg: &mut ScheduleCfg) -> Result<RunSummary, String> {
     let guard = crate::self_protection::TamperGuard::new();
     let cache = std::sync::Arc::new(std::sync::Mutex::new(crate::cache::ScanCache::load()));
     let opts = ScanOptions {
+            use_yara: true,
+            use_clam: true,
             use_neural: true,
         deep: false,
         jobs: None,

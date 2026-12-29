@@ -42,6 +42,8 @@ fn judge_path(db: &SignatureDb, path: &Path, quarantine: bool) -> Judge {
         return Judge::Unknown;
     }
     let opts = ScanOptions {
+            use_yara: true,
+            use_clam: true,
             use_neural: true,
         deep: false,
         jobs: None,
@@ -454,7 +456,7 @@ fn run_agent_windows(quarantine: bool) -> ExitCode {
         None => {
             eprintln!(
                 "[driver] cannot open \\\\.\\SentinelAV (err {}). \
-                 Is sentinel.sys loaded? Try: sentinel-av.exe driver install && sentinel-av.exe driver start",
+                 Is sentinel.sys loaded? Try: aether.exe driver install && aether.exe driver start",
                 win::last_error()
             );
             return ExitCode::from(1);
@@ -996,11 +998,11 @@ pub fn push_ips_values(values: &[u32]) -> bool {
 
 fn print_usage() {
     println!("Sentinel AV kernel driver commands:");
-    println!("  sentinel-av driver [--quarantine]   Run verdict agent (keep this running)");
-    println!("  sentinel-av driver install [path]   Install sentinel.sys as a kernel service (Windows)");
-    println!("  sentinel-av driver start|stop|remove");
-    println!("  sentinel-av driver status           Driver counters / connectivity");
-    println!("  sentinel-av driver push-ips <file>  Push IPv4 blocklist (one per line) to WFP/firewall");
+    println!("  aether driver [--quarantine]   Run verdict agent (keep this running)");
+    println!("  aether driver install [path]   Install sentinel.sys as a kernel service (Windows)");
+    println!("  aether driver start|stop|remove");
+    println!("  aether driver status           Driver counters / connectivity");
+    println!("  aether driver push-ips <file>  Push IPv4 blocklist (one per line) to WFP/firewall");
 }
 
 pub fn run_cli(args: &[String]) -> ExitCode {

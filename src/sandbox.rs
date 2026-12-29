@@ -422,6 +422,8 @@ pub fn run_sandbox(target: &Path, seconds: u64) -> Result<SandboxReport, String>
     let mut score: u32 = 0;
     if let Ok(db) = crate::signatures::SignatureDb::load(&crate::self_protection::db_path()) {
         let opts = crate::scanner::ScanOptions {
+            use_yara: true,
+            use_clam: true,
             use_neural: true,
             deep: false,
             jobs: None,

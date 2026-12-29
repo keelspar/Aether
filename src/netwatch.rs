@@ -558,7 +558,7 @@ pub fn start_background() -> (Arc<AtomicBool>, Arc<Mutex<NetwatchState>>) {
     (stop, state)
 }
 
-/// Foreground monitor (`sentinel-av netwatch`).
+/// Foreground monitor (`aether netwatch`).
 pub fn run_cli() -> std::process::ExitCode {
     println!("Sentinel AV netwatch — мониторинг сети (MITM/ARP/DNS-аномалии)");
     println!("Baseline: {}", baseline_path().display());
@@ -568,7 +568,7 @@ pub fn run_cli() -> std::process::ExitCode {
     std::process::ExitCode::SUCCESS
 }
 
-/// One-shot neighbourhood report (`sentinel-av net-scan`).
+/// One-shot neighbourhood report (`aether net-scan`).
 pub fn run_scan_cli() -> std::process::ExitCode {
     let snap = snapshot();
     let baseline = Baseline::load();

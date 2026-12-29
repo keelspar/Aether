@@ -123,7 +123,7 @@ impl AppState {
     }
 }
 
-/// `sentinel-av gui [--port N]` entry point. Blocks forever serving requests.
+/// `aether gui [--port N]` entry point. Blocks forever serving requests.
 pub fn run(port: u16) -> ExitCode {
     let state = Arc::new(AppState::new());
     let listener = match TcpListener::bind(("0.0.0.0", port)) {
@@ -133,7 +133,7 @@ pub fn run(port: u16) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    println!("Sentinel AV GUI: http://127.0.0.1:{}/", port);
+    println!("Aether GUI: http://127.0.0.1:{}/", port);
     println!("(привязка 0.0.0.0 — интерфейс доступен по сети; не публикуйте порт в интернет без фаервола)");
     for stream in listener.incoming() {
         match stream {
@@ -269,6 +269,16 @@ fn route(method: &str, path: &str, body: &str, state: &Arc<AppState>) -> (u16, &
                         json::escape(&msg)
                     ),
                 ),
+                Err(e) => err(400, &e),
+            }
+        }
+        ("GET", "/api/prefs") => (200, "application/json", prefs_json()),
+        ("POST", "/api/prefs") => {
+            let req = parse_body(body);
+            let key = req.get("key").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let on = req.get("on").and_then(|v| v.as_bool()).unwrap_or(false);
+            match crate::config::set_pref(&key, on) {
+                Ok(()) => (200, "application/json", "{\"ok\":true}".into()),
                 Err(e) => err(400, &e),
             }
         }
@@ -1041,6 +1051,8 @@ fn start_scan(
                 crate::cache::ScanCache::load(),
             ));
             let opts = ScanOptions {
+            use_yara: true,
+            use_clam: true,
             use_neural: neural,
         deep,
         jobs,
@@ -1204,6 +1216,23 @@ fn cve_job_json(state: &Arc<AppState>) -> String {
         job.started,
         report_json
     )
+}
+
+fn prefs_json() -> String {
+    let items: Vec<String> = crate::config::SETTINGS
+        .iter()
+        .map(|d| {
+            format!(
+                "{{\"key\":\"{}\",\"group\":\"{}\",\"label\":\"{}\",\"desc\":\"{}\",\"on\":{}}}",
+                json::escape(d.key),
+                json::escape(d.group),
+                json::escape(d.label),
+                json::escape(d.desc),
+                crate::config::pref(d.key)
+            )
+        })
+        .collect();
+    format!("[{}]", items.join(","))
 }
 
 fn settings_json(state: &Arc<AppState>) -> String {
@@ -1388,7 +1417,7 @@ fn start_log_job(state: Arc<AppState>, kind: JobKind) -> Result<(), String> {
                         } else {
                             match crate::self_update::install(&rel) {
                                 Ok(()) => lines.push(format!(
-                                    "Установлено v{} (подпись и SHA-256 проверены). Перезапустите Sentinel AV.",
+                                    "Установлено v{} (подпись и SHA-256 проверены). Перезапустите Aether.",
                                     rel.version
                                 )),
                                 Err(e) => lines.push(format!("Установка не удалась: {}", e)),

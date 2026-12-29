@@ -9,7 +9,7 @@
 //! pretrained weights embedded at compile time. The bundled model is
 //! produced by `nn pretrain` (synthetic mutants of clean PEs + test
 //! fixtures) — for production accuracy train on your own labeled
-//! collections: `sentinel-av nn train --malware <dir> --clean <dir>`.
+//! collections: `aether nn train --malware <dir> --clean <dir>`.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -649,10 +649,10 @@ fn find_file(rel_candidates: &[PathBuf]) -> Option<PathBuf> {
 fn pretrain(out_path: &Path) -> Result<(), String> {
     let ed = exe_dir();
     let dist_dir = find_file(&[
-        PathBuf::from("dist/sentinel-av.exe"),
-        ed.join("dist/sentinel-av.exe"),
-        ed.join("sentinel-av.exe"),
-        ed.join("../dist/sentinel-av.exe"),
+        PathBuf::from("dist/aether.exe"),
+        ed.join("dist/aether.exe"),
+        ed.join("aether.exe"),
+        ed.join("../dist/aether.exe"),
     ])
     .and_then(|p| p.parent().map(|x| x.to_path_buf()))
     .unwrap_or_else(|| PathBuf::from("dist"));
@@ -668,23 +668,37 @@ fn pretrain(out_path: &Path) -> Result<(), String> {
     let mut rng = Lcg(42);
     let mut raw: Vec<(Vec<u8>, f32)> = Vec::new();
 
-    let clean_pes: Vec<Vec<u8>> = ["sentinel-av.exe", "SentinelAV-Setup.exe"]
+    let clean_pes: Vec<Vec<u8>> = ["aether.exe", "SentinelAV-Setup.exe"]
         .iter()
         .filter_map(|n| std::fs::read(dist_dir.join(n)).ok())
         .collect();
     if clean_pes.is_empty() {
         return Err(format!(
-            "не нашёл чистые PE в {} — соберите Windows-версию (cargo build --target x86_64-pc-windows-gnu) и положите sentinel-av.exe в dist/",
+            "не нашёл чистые PE в {} — соберите Windows-версию (cargo build --target x86_64-pc-windows-gnu) и положите aether.exe в dist/",
             dist_dir.display()
         ));
     }
     // negatives: clean PEs + zero-pad variants
+    let readme_bytes: Vec<u8> = std::fs::read("README.md")
+        .or_else(|_| std::fs::read(dist_dir.join("README.txt")))
+        .unwrap_or_default();
     for pe in &clean_pes {
         raw.push((pe.clone(), 0.0));
-        for _ in 0..5 {
+        for _ in 0..3 {
             let mut v = pe.clone();
             let pad = rng.range(0, 16 * 1024);
             v.resize(v.len() + pad, 0);
+            raw.push((v, 0.0));
+        }
+        // text-padded variants: teaches "overlay alone != malware"
+        for _ in 0..3 {
+            if readme_bytes.is_empty() {
+                break;
+            }
+            let mut v = pe.clone();
+            let take = rng.range(1024, readme_bytes.len().min(64 * 1024));
+            let start = rng.range(0, readme_bytes.len() - take);
+            v.extend_from_slice(&readme_bytes[start..start + take]);
             raw.push((v, 0.0));
         }
     }
@@ -696,7 +710,7 @@ fn pretrain(out_path: &Path) -> Result<(), String> {
             names.sort();
             let mut taken = 0;
             for p in names {
-                if taken >= 12 {
+                if taken >= 120 {
                     break;
                 }
                 if let Ok(md) = std::fs::metadata(&p) {
@@ -786,12 +800,48 @@ fn pretrain(out_path: &Path) -> Result<(), String> {
         raw.push((rand_bytes(&mut rng, 384 * 1024), 1.0));
     }
 
+    // negatives: pure zero blobs (empty-ish files)
+    for _ in 0..6 {
+        raw.push((vec![0u8; 64 * 1024], 0.0));
+    }
+    // positives from an external open corpus (e.g. theZoo extracts):
+    // SENTINEL_ZOO_DIR points at a flat directory of unlabeled binaries
+    // treated as the malware class. Deterministic stride subsample.
+    let zoo_cap = 140usize;
+    if let Ok(zoo_dir) = std::env::var("SENTINEL_ZOO_DIR") {
+        let zd = PathBuf::from(&zoo_dir);
+        if zd.is_dir() {
+            let mut files: Vec<PathBuf> = std::fs::read_dir(&zd)
+                .map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.is_file()).collect())
+                .unwrap_or_default();
+            files.sort();
+            if !files.is_empty() {
+                let step = (files.len() / zoo_cap).max(1);
+                let mut taken = 0usize;
+                let mut idx = 0usize;
+                while idx < files.len() && taken < zoo_cap {
+                    let p = &files[idx];
+                    if let Ok(md) = std::fs::metadata(p) {
+                        if md.len() > 0 && md.len() <= 64 * 1024 * 1024 {
+                            if let Ok(b) = std::fs::read(p) {
+                                raw.push((b, 1.0));
+                                taken += 1;
+                            }
+                        }
+                    }
+                    idx += step;
+                }
+                println!("pretrain: из {} взято {} сэмплов внешней базы {}", files.len(), taken, zoo_dir);
+            }
+        }
+    }
+
     let samples: Vec<(Vec<f32>, f32)> = raw.iter().map(|(b, y)| (features(b), *y)).collect();
     let npos = samples.iter().filter(|s| s.1 >= 0.5).count();
     let nneg = samples.len() - npos;
     println!("pretrain: {} позитивных, {} негативных образцов", npos, nneg);
     let dims = vec![FEATURE_DIM, 32, 16, 1];
-    let (model, ta, ha) = train_dataset(&samples, dims, 140, 0.05, 7)?;
+    let (model, ta, ha) = train_dataset(&samples, dims, 240, 0.05, 7)?;
     println!("pretrain: train acc {:.1}% · holdout acc {:.1}%", ta * 100.0, ha * 100.0);
     std::fs::write(out_path, model.to_bytes()).map_err(|e| e.to_string())?;
     println!("pretrain: модель записана в {}", out_path.display());
@@ -799,7 +849,7 @@ fn pretrain(out_path: &Path) -> Result<(), String> {
     // eval probes
     let probes: Vec<(&str, PathBuf)> = vec![
         ("fixture pe_rwx", fixtures.clone().unwrap_or_default()),
-        ("clean sentinel-av.exe", dist_dir.join("sentinel-av.exe")),
+        ("clean aether.exe", dist_dir.join("aether.exe")),
         ("clean Setup.exe", dist_dir.join("SentinelAV-Setup.exe")),
         ("eicar", samples_dir.as_ref().map(|d| d.join("eicar.txt")).unwrap_or_default()),
         ("fake_trojan", samples_dir.as_ref().map(|d| d.join("fake_trojan.bin")).unwrap_or_default()),
@@ -820,11 +870,11 @@ fn pretrain(out_path: &Path) -> Result<(), String> {
 /* ---------------- CLI ---------------- */
 
 fn nn_usage() {
-    println!("sentinel-av nn predict <файлы...>                 Оценка файлов нейросетью");
-    println!("sentinel-av nn train --malware <dir> --clean <dir> [--epochs N] [--out <файл>]");
+    println!("aether nn predict <файлы...>                 Оценка файлов нейросетью");
+    println!("aether nn train --malware <dir> --clean <dir> [--epochs N] [--out <файл>]");
     println!("                                                   Обучить модель на своих коллекциях");
-    println!("sentinel-av nn pretrain [--out src/neural_weights.bin]  Сгенерировать встроенные веса (dev)");
-    println!("sentinel-av nn info                              Сведения о текущей модели");
+    println!("aether nn pretrain [--out src/neural_weights.bin]  Сгенерировать встроенные веса (dev)");
+    println!("aether nn info                              Сведения о текущей модели");
 }
 
 pub fn run_cli(args: &[String]) -> ExitCode {

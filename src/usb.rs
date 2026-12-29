@@ -160,6 +160,8 @@ fn guard_loop(stop: Arc<AtomicBool>, stats: Arc<Mutex<UsbStats>>, quarantine: bo
     let mut db_mtime_seen = db_mtime();
     let cache = Arc::new(Mutex::new(crate::cache::ScanCache::load()));
     let opts = ScanOptions {
+            use_yara: true,
+            use_clam: true,
             use_neural: true,
         deep: false,
         jobs: None,

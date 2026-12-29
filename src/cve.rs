@@ -318,7 +318,7 @@ pub fn audit_settings() -> Vec<SettingsIssue> {
             title: "База сигнатур отсутствует".into(),
             detail: format!("Файл {} не найден — сканирование невозможно.", db_path.display()),
             severity: "high".into(),
-            fix_hint: "Выполните: sentinel-av init && sentinel-av update".into(),
+            fix_hint: "Выполните: aether init && aether update".into(),
             auto_fixable: false,
         }),
         Some(days) if days > 7 => issues.push(SettingsIssue {
@@ -329,7 +329,7 @@ pub fn audit_settings() -> Vec<SettingsIssue> {
                 days
             ),
             severity: "medium".into(),
-            fix_hint: "Выполните: sentinel-av update (или кнопка обновления в GUI)".into(),
+            fix_hint: "Выполните: aether update (или кнопка обновления в GUI)".into(),
             auto_fixable: false,
         }),
         _ => {}
@@ -441,7 +441,7 @@ pub fn audit_settings() -> Vec<SettingsIssue> {
                     ns
                 ),
                 severity: "low".into(),
-                fix_hint: "Запустите 'sentinel-av dns-filter' и укажите nameserver 127.0.0.1 в /etc/resolv.conf (нужен root).".into(),
+                fix_hint: "Запустите 'aether dns-filter' и укажите nameserver 127.0.0.1 в /etc/resolv.conf (нужен root).".into(),
                 auto_fixable: false,
             });
         }

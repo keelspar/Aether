@@ -1,8 +1,8 @@
 [package]
 name = "sentinel-av"
-version = "0.10.0"
+version = "0.11.0"
 edition = "2021"
-description = "Sentinel AV — open-source antivirus engine in Rust (clean-room rewrite of ClamAV's architecture) with self-protection"
+description = "Aether — open-source antivirus in Rust: signatures, heuristics, deep PE, neural net, YARA and ClamAV-format engines, native tray app"
 license = "MIT OR Apache-2.0"
 
 # Zero external dependencies on purpose: smaller supply-chain attack surface.
@@ -16,3 +16,7 @@ panic = "abort"
 strip = "symbols"
 incremental = false
 debug = false
+
+[[bin]]
+name = "aether"
+path = "src/main.rs"

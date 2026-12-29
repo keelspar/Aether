@@ -57,6 +57,10 @@ pub struct ScanOptions {
     pub jobs: Option<usize>,
     /// Neural-network classifier layer (skipped when no model available).
     pub use_neural: bool,
+    /// YARA mini-engine layer.
+    pub use_yara: bool,
+    /// ClamAV-format DB layer (hdb/ndb).
+    pub use_clam: bool,
 }
 
 pub fn scan_path(
@@ -326,6 +330,35 @@ fn scan_bytes(name: &Path, data: &[u8], db: &SignatureDb, opts: &ScanOptions) ->
         }
         if dscore >= 45 && status == ScanStatus::Clean {
             status = ScanStatus::Suspicious;
+        }
+    }
+
+    if opts.use_yara && !data.is_empty() {
+        for hit in crate::yara::scan(data) {
+            detections.push(format!("Yara({}): {}", hit.rule, hit.severity));
+            if status == ScanStatus::Clean {
+                status = if hit.severity == "critical" {
+                    ScanStatus::Infected
+                } else {
+                    ScanStatus::Suspicious
+                };
+            }
+        }
+    }
+
+    if opts.use_clam && !data.is_empty() {
+        for hit in crate::clam::scan(data) {
+            if hit.infected {
+                detections.push(format!("ClamAV({}): hash match", hit.name));
+                if status == ScanStatus::Clean {
+                    status = ScanStatus::Infected;
+                }
+            } else {
+                detections.push(format!("ClamAV({}): pattern match", hit.name));
+                if status == ScanStatus::Clean {
+                    status = ScanStatus::Suspicious;
+                }
+            }
         }
     }
 

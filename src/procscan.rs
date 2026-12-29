@@ -127,6 +127,8 @@ pub fn scan_processes(db: &SignatureDb) -> Vec<ProcScanResult> {
         .map(|p| p.display().to_string().to_lowercase())
         .unwrap_or_default();
     let opts = ScanOptions {
+            use_yara: true,
+            use_clam: true,
             use_neural: true,
         deep: false,
         jobs: None,

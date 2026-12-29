@@ -406,6 +406,8 @@ fn cmd_scan(args: &[String]) -> ExitCode {
     };
     let guard = crate::self_protection::TamperGuard::new();
     let opts = crate::scanner::ScanOptions {
+            use_yara: true,
+            use_clam: true,
             use_neural: true,
         deep: false,
         jobs: None,

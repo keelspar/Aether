@@ -23,7 +23,7 @@ use crate::json;
 use crate::net::{download, hex_to_bytes};
 use crate::sha256::sha256_hex;
 
-/// Ed25519 public key of the Sentinel AV release signer (hex). The matching
+/// Ed25519 public key of the Aether release signer (hex). The matching
 /// private key never ships in the binary — see tools/sign_release.py.
 pub const EMBEDDED_PUBKEY_HEX: &str =
     "c991986f5d5a6830fd0b63e8b4fa31d53f62167097fffb087178703fdfadb07f";
@@ -81,7 +81,7 @@ pub fn fetch_verified_release() -> Result<ReleaseInfo, String> {
     if !ed25519::verify(&pk, &manifest, &sig) {
         return Err(
             "SIGNATURE VERIFICATION FAILED — refusing to trust this release \
-             (manifest was not signed by the Sentinel AV release key)"
+             (manifest was not signed by the Aether release key)"
                 .into(),
         );
     }
@@ -155,7 +155,7 @@ pub fn install(rel: &ReleaseInfo) -> Result<(), String> {
         .parent()
         .ok_or("cannot determine executable directory")?
         .to_path_buf();
-    let tmp = dir.join("sentinel-av.new");
+    let tmp = dir.join("aether.new");
     fs::write(&tmp, &bytes).map_err(|e| format!("cannot write {}: {}", tmp.display(), e))?;
     #[cfg(unix)]
     {
@@ -165,7 +165,7 @@ pub fn install(rel: &ReleaseInfo) -> Result<(), String> {
     // Keep a backup of the running binary, then atomically replace it
     // (rename within the same directory; on Linux the old inode stays
     // alive for the running process).
-    let bak = dir.join("sentinel-av.bak");
+    let bak = dir.join("aether.bak");
     let _ = fs::copy(&exe, &bak);
     fs::rename(&tmp, &exe).map_err(|e| format!("cannot replace {}: {}", exe.display(), e))?;
     Ok(())
@@ -173,7 +173,7 @@ pub fn install(rel: &ReleaseInfo) -> Result<(), String> {
 
 /// `self-update [--check]` CLI entry point.
 pub fn run(check_only: bool) -> ExitCode {
-    println!("Sentinel AV {} — self-update check (signed releases)", env!("CARGO_PKG_VERSION"));
+    println!("Aether {} — self-update check (signed releases)", env!("CARGO_PKG_VERSION"));
     println!("update source: {}", update_base());
     match check_for_update() {
         Ok(Some(rel)) => {
@@ -182,14 +182,14 @@ pub fn run(check_only: bool) -> ExitCode {
                 println!("    notes: {}", rel.notes);
             }
             if check_only {
-                println!("[*] --check mode: not installing. Run 'sentinel-av self-update' to install.");
+                println!("[*] --check mode: not installing. Run 'aether self-update' to install.");
                 return ExitCode::SUCCESS;
             }
             match install(&rel) {
                 Ok(()) => {
                     println!("[+] Updated to v{} — signature and SHA-256 verified.", rel.version);
-                    println!("[*] A backup of the previous binary is at sentinel-av.bak next to the executable.");
-                    println!("[*] Restart Sentinel AV to run the new version.");
+                    println!("[*] A backup of the previous binary is at aether.bak next to the executable.");
+                    println!("[*] Restart Aether to run the new version.");
                     ExitCode::SUCCESS
                 }
                 Err(e) => {
@@ -205,7 +205,7 @@ pub fn run(check_only: bool) -> ExitCode {
         Err(e) => {
             eprintln!("[X] {}", e);
             eprintln!("[X] Hint: publish releases at github.com/<owner>/<repo> (see tools/sign_release.py)");
-            eprintln!("[X] or set github_repo in ~/.sentinel-av/config.txt / SENTINEL_AV_REPO.");
+            eprintln!("[X] or set github_repo in ~/.aether/config.txt / SENTINEL_AV_REPO.");
             ExitCode::FAILURE
         }
     }

@@ -1,60 +1,76 @@
-Sentinel AV 0.2.0 — README
+Aether 0.11.0 — README
 ==========================
 
 Open-source antivirus engine written from scratch in safe Rust
-(zero external crates). This folder contains sentinel-av.exe.
+(zero external crates). This folder contains aether.exe.
 
 FIRST RUN (open cmd.exe in this folder)
-  sentinel-av.exe init
-  sentinel-av.exe update
+  aether.exe init
+  aether.exe update
       Online signature update from several threat-intel feeds
       (ThreatDefence, botvrij.eu/NCSC, ClamAV, StevenBlack DNS list).
 
 OFFLINE MODE (air-gapped machine)
   Copy sentinel-pack.zip from USB and run:
-      sentinel-av.exe update --offline sentinel-pack.zip
+      aether.exe update --offline sentinel-pack.zip
   The pack is verified with an embedded Ed25519 signature and SHA-256
   hashes from the signed manifest before anything is installed.
   A tampered pack is rejected and the current database is kept.
 
 DAILY USE
-  sentinel-av.exe scan C:\path\to\check [--quarantine]
-  sentinel-av.exe watch C:\Users\you\Downloads   background auto-check
-  sentinel-av.exe usb-guard [--quarantine]       scan every newly attached USB drive
-  sentinel-av.exe net-scan                       list LAN devices, gateway check
-  sentinel-av.exe netwatch                       MITM / ARP-spoof / DNS-tamper alerts
-  sentinel-av.exe gui                            dashboard at http://127.0.0.1:8765
-  sentinel-av.exe cve-scan                       vulnerable software audit (OSV)
-  sentinel-av.exe dns-filter / dns-check <url>   AdGuard-style DNS blocking
-  sentinel-av.exe selfcheck                      self-protection integrity check
-  sentinel-av.exe smart-scan                     health check + protection score
-  sentinel-av.exe pwcheck <password>             breach-database password check
-  sentinel-av.exe backups                        ransomware rollback snapshots
-  sentinel-av.exe vault <cmd>                    encrypted password vault + TOTP 2FA
-  sentinel-av.exe pwgen [len]                    strong password generator
-  sentinel-av.exe wifi / netcheck                Wi-Fi audit / network health check
-  sentinel-av.exe privacy [--apply]              browser cache cleaner
-  sentinel-av.exe urlscan <url>                  anti-phishing URL analysis
-  sentinel-av.exe wifi-scan                      nearby Wi-Fi audit (evil-twin)
-  sentinel-av.exe breachcheck <email>            email breach check (HIBP key)
-  sentinel-av.exe camcheck [--deny-all]          webcam/mic consent audit
-  sentinel-av.exe encrypt|decrypt <file>         file encryption (SENTINEL_FILE_PW)
-  sentinel-av.exe kids on|off|add|list|status    parental DNS time-window profile
-  sentinel-av.exe drivers                      kernel driver + signature audit
-  sentinel-av.exe sandbox <file> [--seconds N] detonation sandbox (VM only!)
-  sentinel-av.exe persist                      persistence hunt (Autoruns-like)
-  sentinel-av.exe extaudit                     browser extension audit
-  sentinel-av.exe usbaudit                     USB device audit (BadUSB)
-  sentinel-av.exe nn predict <files...>        Neural-network scoring (ML)
-  sentinel-av.exe nn train --malware <dir> --clean <dir>  Train NN classifier
-  sentinel-av.exe scan <path> [--deep] [--jobs N]  deep/parallel scanning
+  aether.exe scan C:\path\to\check [--quarantine]
+  aether.exe watch C:\Users\you\Downloads   background auto-check
+  aether.exe usb-guard [--quarantine]       scan every newly attached USB drive
+  aether.exe net-scan                       list LAN devices, gateway check
+  aether.exe netwatch                       MITM / ARP-spoof / DNS-tamper alerts
+  aether.exe gui                            dashboard at http://127.0.0.1:8765
+  aether.exe cve-scan                       vulnerable software audit (OSV)
+  aether.exe dns-filter / dns-check <url>   AdGuard-style DNS blocking
+  aether.exe selfcheck                      self-protection integrity check
+  aether.exe smart-scan                     health check + protection score
+  aether.exe pwcheck <password>             breach-database password check
+  aether.exe backups                        ransomware rollback snapshots
+  aether.exe vault <cmd>                    encrypted password vault + TOTP 2FA
+  aether.exe pwgen [len]                    strong password generator
+  aether.exe wifi / netcheck                Wi-Fi audit / network health check
+  aether.exe privacy [--apply]              browser cache cleaner
+  aether.exe urlscan <url>                  anti-phishing URL analysis
+  aether.exe wifi-scan                      nearby Wi-Fi audit (evil-twin)
+  aether.exe breachcheck <email>            email breach check (HIBP key)
+  aether.exe camcheck [--deny-all]          webcam/mic consent audit
+  aether.exe encrypt|decrypt <file>         file encryption (SENTINEL_FILE_PW)
+  aether.exe kids on|off|add|list|status    parental DNS time-window profile
+  aether.exe drivers                      kernel driver + signature audit
+  aether.exe sandbox <file> [--seconds N] detonation sandbox (VM only!)
+  aether.exe persist                      persistence hunt (Autoruns-like)
+  aether.exe extaudit                     browser extension audit
+  aether.exe usbaudit                     USB device audit (BadUSB)
+  aether.exe nn predict <files...>        Neural-network scoring (ML)
+  aether.exe nn train --malware <dir> --clean <dir>  Train NN classifier
+  aether.exe scan <path> [--deep] [--jobs N]  deep/parallel scanning
+
+WHAT'S NEW IN 0.11.0
+- Native Windows application: run aether.exe with no arguments (or `aether app`).
+  Flat black/blue interface, no gradients, animated sidebar, tray icon.
+  Closing the window hides it to the tray; right-click the tray icon for menu.
+- Installer now also drops aether.ico next to the exe, enables autostart
+  (tray) for the current user and launches the app into the tray.
+- Component toggles (`aether settings`, GUI Settings page, or the app):
+  turn off neural net, YARA, ClamAV-format DB, DNS filter, VirusTotal,
+  USB guard, mail scan, kids profile, sandbox, tray autostart, etc.
+- New engines: built-in YARA rules engine (user rules in data dir yara/)
+  and ClamAV-format .hdb/.hsb/.ndb databases (data dir engines/clamav/).
+- Neural network retrained on a larger open corpus (theZoo extracts +
+  clean binaries); it remains an additional layer over signatures.
+- `aether engines` lists active engines; `aether standards` prints the
+  open-standard alignment notes (signed updates, EICAR/AMTSO-style tests).
 
 WHAT'S NEW IN 0.10.0
 - Neural network detector (`nn`): hand-written MLP classifier (pure Rust,
   zero dependencies) scores every file from 48 features (entropy, byte
   histogram, string/keyword stats, deep PE features) on top of signatures
   and heuristics. Bundled pretrained model included; train your own on
-  labeled collections: sentinel-av.exe nn train --malware <dir> --clean <dir>
+  labeled collections: aether.exe nn train --malware <dir> --clean <dir>
   A user-trained model (neural_model.bin in the data dir) overrides the
   bundled one. Disable with --no-neural. GUI: neural card + scan toggle.
 - Project published on GitHub as "Aether" (github.com/keelspar/Aether);
@@ -122,7 +138,7 @@ WHAT'S NEW IN 0.6.0
     GUI dashboard.
   * Ransomware remediation: sentinel-av watch --backup snapshots
     watched files (10 versions, <=50 MB each); restore any of them
-    with: sentinel-av.exe backups restore <id>
+    with: aether.exe backups restore <id>
   * Password security: pwcheck checks passwords against the Have I
     Been Pwned breach corpus (k-anonymity - the password itself never
     leaves the PC) plus a local strength meter.
@@ -140,9 +156,9 @@ WHAT'S NEW IN 0.5.0
     up in multi-engine databases — VirusTotal v3, plus optional
     MalwareBazaar. Needs a free API key (virustotal.com/gui/join-us);
     set it in the GUI Settings page or vt_api_key=... in config.txt.
-      sentinel-av.exe vt <file|sha256>          single lookup
-      sentinel-av.exe vt <file> --submit        upload unknown file
-      sentinel-av.exe vt-scan <path> [--all]    local scan + cloud check
+      aether.exe vt <file|sha256>          single lookup
+      aether.exe vt <file> --submit        upload unknown file
+      aether.exe vt-scan <path> [--all]    local scan + cloud check
     Transport is the built-in Windows curl.exe — no extra installs.
   * Bug-fix pass from a full audit: scan-root exclusions, threat-only
     statistics, registry enumeration, process self-flagging, temp-file
@@ -154,39 +170,39 @@ WHAT'S NEW IN 0.4.0
     Network Protection / Settings, detection chart (14 days), live
     process scan with kill, connection monitor with IP blocking,
     autostart manager, scheduler, exclusions editor.
-  * Exclusions (whitelist): sentinel-av.exe exclude add path|ext|hash
-  * Threat journal:          sentinel-av.exe history
-  * Autostart manager:       sentinel-av.exe startup list|disable|enable
-  * Running-process scanner: sentinel-av.exe proc-scan / proc-kill <pid>
-  * Network monitor:         sentinel-av.exe net-mon [block <ip>]
-  * Scheduled scans:         sentinel-av.exe schedule set --every 24
-  * Mailbox scanner:         sentinel-av.exe mail-scan file.eml
-  * Ransomware canaries:     sentinel-av.exe watch <folders> --canary
+  * Exclusions (whitelist): aether.exe exclude add path|ext|hash
+  * Threat journal:          aether.exe history
+  * Autostart manager:       aether.exe startup list|disable|enable
+  * Running-process scanner: aether.exe proc-scan / proc-kill <pid>
+  * Network monitor:         aether.exe net-mon [block <ip>]
+  * Scheduled scans:         aether.exe schedule set --every 24
+  * Mailbox scanner:         aether.exe mail-scan file.eml
+  * Ransomware canaries:     aether.exe watch <folders> --canary
   * GUI endpoint for mail-aware scanning (.eml/.mbox attachments).
 
 KERNEL DRIVER (sentinel.sys) — OPTIONAL, needs test-signing or a signed build
-  The exe also installs sentinel.sys next to sentinel-av.exe. To load it:
+  The exe also installs sentinel.sys next to aether.exe. To load it:
     1) Enable test signing (reboot required):
          bcdedit /set testsigning on
     2) In an elevated cmd.exe in the install folder:
-         sentinel-av.exe driver install
-         sentinel-av.exe driver start
+         aether.exe driver install
+         aether.exe driver start
     3) Run the verdict agent in an elevated window and leave it open:
-         sentinel-av.exe driver --quarantine
+         aether.exe driver --quarantine
        The driver then intercepts file execution/writes, process creation,
        autostart registry writes and strips VM handles; the agent scans
        and answers allow/block/quarantine. Without the agent running the
        driver stays transparent (no blocking).
     4) Optional IP blocking:
-         sentinel-av.exe driver push-ips blocked_ips.txt
-  Stop/uninstall: sentinel-av.exe driver stop / remove.
+         aether.exe driver push-ips blocked_ips.txt
+  Stop/uninstall: aether.exe driver stop / remove.
   Production use requires a code-signed driver (EV cert + Microsoft
   attestation); an unsigned .sys will not load otherwise.
 
 SECURITY NOTES
   * The GUI has NO authentication and binds all interfaces. Use it only on
     a trusted network / localhost; do not port-forward it to the Internet.
-  * Sentinel AV is a userspace scanner (like ClamAV): it does not install a
+  * Aether is a userspace scanner (like ClamAV): it does not install a
     kernel driver, so it cannot intercept processes the way Kaspersky /
     Defender do. Run it as a second opinion alongside your main AV.
   * Keep signatures fresh: run `update` daily, or import a new offline

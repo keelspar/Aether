@@ -1,4 +1,4 @@
-//! Sentinel AV — open-source antivirus engine written in Rust.
+//! Aether — open-source antivirus engine written in Rust.
 //!
 //! Architecture inspired by ClamAV (the well-known GPL open-source
 //! antivirus), rewritten from scratch in a memory-safe language:
@@ -32,6 +32,9 @@ mod persist;
 mod extaudit;
 mod usbaudit;
 mod neural;
+mod yara;
+mod clam;
+mod winapp;
 mod netwatch;
 mod pack;
 mod usb;
@@ -68,105 +71,130 @@ use scanner::{ScanOptions, ScanStatus};
 use sha256::sha256_hex;
 use signatures::SignatureDb;
 
-/// Directory where Sentinel AV keeps its database, manifest and quarantine.
+/// Directory where Aether keeps its database, manifest and quarantine.
 pub fn data_dir() -> PathBuf {
-    // Unix: $HOME/.sentinel-av. Windows: %USERPROFILE%\.sentinel-av,
-    // falling back to %APPDATA%\Sentinel AV.
-    if let Ok(home) = env::var("HOME") {
-        if !home.is_empty() {
-            return PathBuf::from(home).join(".sentinel-av");
+    // Primary: $HOME/.aether. Legacy $HOME/.sentinel-av is honored when
+    // the new directory does not exist yet, so upgrades keep their data
+    // (signatures, quarantine, config, vault).
+    let home = env::var("HOME")
+        .ok()
+        .filter(|h| !h.is_empty())
+        .or_else(|| env::var("USERPROFILE").ok().filter(|h| !h.is_empty()));
+    if let Some(home) = home {
+        let newp = PathBuf::from(&home).join(".aether");
+        let oldp = PathBuf::from(&home).join(".sentinel-av");
+        if !newp.exists() && oldp.exists() {
+            return oldp;
         }
-    }
-    if let Ok(up) = env::var("USERPROFILE") {
-        if !up.is_empty() {
-            return PathBuf::from(up).join(".sentinel-av");
-        }
+        return newp;
     }
     if let Ok(ad) = env::var("APPDATA") {
         if !ad.is_empty() {
-            return PathBuf::from(ad).join("Sentinel AV");
+            let newp = PathBuf::from(&ad).join("Aether");
+            let oldp = PathBuf::from(&ad).join("Sentinel AV");
+            if !newp.exists() && oldp.exists() {
+                return oldp;
+            }
+            return newp;
         }
     }
-    PathBuf::from(".sentinel-av")
+    PathBuf::from(".aether")
 }
 
 fn print_usage() {
     println!(
-        "Sentinel AV v{} — antivirus engine (Rust rewrite of ClamAV's architecture)",
+        "Aether v{} — antivirus engine (Rust rewrite of ClamAV's architecture)",
         env!("CARGO_PKG_VERSION")
     );
     println!();
     println!("USAGE:");
-    println!("  sentinel-av init                     Create database, integrity manifest and test samples");
-    println!("  sentinel-av scan <path> [options]    Scan a file or directory");
+    println!("  aether init                     Create database, integrity manifest and test samples");
+    println!("  aether scan <path> [options]    Scan a file or directory");
     println!("      --quarantine                     Move infected files to quarantine");
     println!("      --no-heuristics                  Disable heuristic analysis");
     println!("      --no-neural                      Disable the neural-network classifier");
+    println!("      --no-yara                        Disable the YARA engine");
+    println!("      --no-clam                        Disable the ClamAV-format engine");
     println!("      --no-archive                    Do not unpack/scan inside archives");
-    println!("  sentinel-av update                  Pull current signatures from several AV/threat-intel feeds");
-    println!("  sentinel-av gui [--port N]               Web GUI dashboard (default http://127.0.0.1:8765)");
-    println!("  sentinel-av watch <paths> [--interval S] [--quarantine]  Background auto-check of new/changed files");
-    println!("  sentinel-av cve-scan [--ecosystem X]       Check installed packages & settings against the CVE database (OSV)");
-    println!("  sentinel-av dns-filter [--port 5353]       Run AdGuard-style DNS filter");
-    println!("  sentinel-av dns-check <url|domain>         Vet a link/domain via blocklist + live DNS");
-    println!("  sentinel-av self-update [--check]          Signed self-update from GitHub Releases");
-    println!("  sentinel-av usb-guard [--quarantine]  Auto-scan newly attached USB media");
-    println!("  sentinel-av net-scan                  List LAN devices, flag gateway anomalies");
-    println!("  sentinel-av netwatch                  Monitor network for MITM/ARP/DNS anomalies");
-    println!("  sentinel-av update --offline <pack>   Import a signed offline signature pack (USB)");
-    println!("  sentinel-av driver [--quarantine]  Kernel-driver verdict agent");
-    println!("  sentinel-av driver install|start|stop|remove|status");
-    println!("  sentinel-av driver push-ips <file>   Push IPv4 blocklist to kernel WFP");
-    println!("  sentinel-av exclude list|add|remove <path|ext|hash> <val>");
-    println!("  sentinel-av history [--limit N]        Журнал угроз/детектов");
-    println!("  sentinel-av startup list|disable|enable Автозагрузка");
-    println!("  sentinel-av proc-scan                  Сканирование процессов");
-    println!("  sentinel-av proc-kill <pid>            Завершить процесс");
-    println!("  sentinel-av net-mon [block <ip>]       Сетевой монитор");
-    println!("  sentinel-av schedule ...               Плановые сканирования");
-    println!("  sentinel-av mail-scan <eml|mbox>       Проверка почты/вложений");
-    println!("  sentinel-av vt <файл|sha256> [--submit] Проверка в VirusTotal (+MalwareBazaar)");
-    println!("  sentinel-av vt-scan <путь> [--all]    Локальный скан + облачная проверка хэшей");
-    println!("  sentinel-av smart-scan                 Полная проверка + индекс защиты");
-    println!("  sentinel-av pwcheck <пароль>           Проверка пароля по breach-базам (HIBP)");
-    println!("  sentinel-av clean [--apply] [--days N] Очистка temp-мусора (по умолчанию dry-run)");
-    println!("  sentinel-av large <путь> [--min-mb N] Крупные файлы");
-    println!("  sentinel-av dupes <путь> [--delete]    Поиск дублей по SHA-256");
-    println!("  sentinel-av shred <файлы> [--passes N] Безвозвратное уничтожение файлов");
-    println!("  sentinel-av privfind <путь>            Поиск файлов с номерами карт (Luhn)");
-    println!("  sentinel-av apps                       Установленные программы");
-    println!("  sentinel-av net-devices                Устройства в локальной сети");
-    println!("  sentinel-av signcheck <файл>           Проверка цифровой подписи (Windows)");
-    println!("  sentinel-av backups [restore <id>]     Rollback-бэкапы из watch --backup");
-    println!("  sentinel-av vault init|add|list|show|del|totp  Парольный сейф (шифр., SENTINEL_VAULT_PW)");
-    println!("  sentinel-av pwgen [len] [--no-symbols]      Генератор криптостойких паролей");
-    println!("  sentinel-av wifi                            Сохранённые Wi-Fi сети (без ключей)");
-    println!("  sentinel-av netcheck                        Проверка сети: шлюз, DNS, HTTPS, внешний IP");
-    println!("  sentinel-av privacy [--apply]               Кэши браузеров (по умолчанию — отчёт)");
-    println!("  sentinel-av urlscan <url>                  Антифишинговый анализ ссылки");
-    println!("  sentinel-av wifi-scan                      Аудит Wi-Fi окружения (evil-twin, WEP)");
-    println!("  sentinel-av breachcheck <email>            Проверка email по утечкам (HIBP ключ)");
-    println!("  sentinel-av camcheck [--deny-all]          Доступ приложений к камере/микрофону");
-    println!("  sentinel-av encrypt|decrypt <файл>         Шифрование файлов (SENTINEL_FILE_PW)");
-    println!("  sentinel-av kids on|off|status|add|list    Родительский контроль в DNS-фильтре");
-    println!("  sentinel-av drivers                      Аудит драйверов ядра и их подписей");
-    println!("  sentinel-av sandbox <файл> [--seconds N] Детонация файла в песочнице (только ВМ!)");
-    println!("  sentinel-av persist                      Охота на персистентность (автозагрузка/службы/задачи)");
-    println!("  sentinel-av extaudit                     Аудит расширений браузеров");
-    println!("  sentinel-av usbaudit                     Аудит USB-устройств (BadUSB-эвристики)");
-    println!("  sentinel-av nn predict <файлы...>            Оценка файлов нейросетью (ML)");
-    println!("  sentinel-av nn train --malware <dir> --clean <dir>  Обучение нейросети на своих сэмплах");
-    println!("  sentinel-av selfcheck                Run self-protection checks");
-    println!("  sentinel-av quarantine-list          List quarantined files");
-    println!("  sentinel-av quarantine-restore <id>  Restore a quarantined file");
-    println!("  sentinel-av version                  Show version");
+    println!("  aether update                  Pull current signatures from several AV/threat-intel feeds");
+    println!("  aether gui [--port N]               Web GUI dashboard (default http://127.0.0.1:8765)");
+    println!("  aether watch <paths> [--interval S] [--quarantine]  Background auto-check of new/changed files");
+    println!("  aether cve-scan [--ecosystem X]       Check installed packages & settings against the CVE database (OSV)");
+    println!("  aether dns-filter [--port 5353]       Run AdGuard-style DNS filter");
+    println!("  aether dns-check <url|domain>         Vet a link/domain via blocklist + live DNS");
+    println!("  aether self-update [--check]          Signed self-update from GitHub Releases");
+    println!("  aether usb-guard [--quarantine]  Auto-scan newly attached USB media");
+    println!("  aether net-scan                  List LAN devices, flag gateway anomalies");
+    println!("  aether netwatch                  Monitor network for MITM/ARP/DNS anomalies");
+    println!("  aether update --offline <pack>   Import a signed offline signature pack (USB)");
+    println!("  aether driver [--quarantine]  Kernel-driver verdict agent");
+    println!("  aether driver install|start|stop|remove|status");
+    println!("  aether driver push-ips <file>   Push IPv4 blocklist to kernel WFP");
+    println!("  aether exclude list|add|remove <path|ext|hash> <val>");
+    println!("  aether history [--limit N]        Журнал угроз/детектов");
+    println!("  aether startup list|disable|enable Автозагрузка");
+    println!("  aether proc-scan                  Сканирование процессов");
+    println!("  aether proc-kill <pid>            Завершить процесс");
+    println!("  aether net-mon [block <ip>]       Сетевой монитор");
+    println!("  aether schedule ...               Плановые сканирования");
+    println!("  aether mail-scan <eml|mbox>       Проверка почты/вложений");
+    println!("  aether vt <файл|sha256> [--submit] Проверка в VirusTotal (+MalwareBazaar)");
+    println!("  aether vt-scan <путь> [--all]    Локальный скан + облачная проверка хэшей");
+    println!("  aether smart-scan                 Полная проверка + индекс защиты");
+    println!("  aether pwcheck <пароль>           Проверка пароля по breach-базам (HIBP)");
+    println!("  aether clean [--apply] [--days N] Очистка temp-мусора (по умолчанию dry-run)");
+    println!("  aether large <путь> [--min-mb N] Крупные файлы");
+    println!("  aether dupes <путь> [--delete]    Поиск дублей по SHA-256");
+    println!("  aether shred <файлы> [--passes N] Безвозвратное уничтожение файлов");
+    println!("  aether privfind <путь>            Поиск файлов с номерами карт (Luhn)");
+    println!("  aether apps                       Установленные программы");
+    println!("  aether net-devices                Устройства в локальной сети");
+    println!("  aether signcheck <файл>           Проверка цифровой подписи (Windows)");
+    println!("  aether backups [restore <id>]     Rollback-бэкапы из watch --backup");
+    println!("  aether vault init|add|list|show|del|totp  Парольный сейф (шифр., SENTINEL_VAULT_PW)");
+    println!("  aether pwgen [len] [--no-symbols]      Генератор криптостойких паролей");
+    println!("  aether wifi                            Сохранённые Wi-Fi сети (без ключей)");
+    println!("  aether netcheck                        Проверка сети: шлюз, DNS, HTTPS, внешний IP");
+    println!("  aether privacy [--apply]               Кэши браузеров (по умолчанию — отчёт)");
+    println!("  aether urlscan <url>                  Антифишинговый анализ ссылки");
+    println!("  aether wifi-scan                      Аудит Wi-Fi окружения (evil-twin, WEP)");
+    println!("  aether breachcheck <email>            Проверка email по утечкам (HIBP ключ)");
+    println!("  aether camcheck [--deny-all]          Доступ приложений к камере/микрофону");
+    println!("  aether encrypt|decrypt <файл>         Шифрование файлов (SENTINEL_FILE_PW)");
+    println!("  aether kids on|off|status|add|list    Родительский контроль в DNS-фильтре");
+    println!("  aether drivers                      Аудит драйверов ядра и их подписей");
+    println!("  aether sandbox <файл> [--seconds N] Детонация файла в песочнице (только ВМ!)");
+    println!("  aether persist                      Охота на персистентность (автозагрузка/службы/задачи)");
+    println!("  aether extaudit                     Аудит расширений браузеров");
+    println!("  aether usbaudit                     Аудит USB-устройств (BadUSB-эвристики)");
+    println!("  aether settings [list|set <key> on|off] Настройки антивируса (17 опций)");
+    println!("  aether engines                     Состояние движков: сигнатуры/YARA/ClamAV/нейросеть");
+    println!("  aether standards                   Проверка по стандартам AV-индустрии (EICAR, подпись, целостность)");
+    println!("  aether app                         Нативное приложение Aether (Windows)");
+    println!("  aether --tray                      Режим трея (автозагрузка, Windows)");
+    println!("  aether nn predict <файлы...>            Оценка файлов нейросетью (ML)");
+    println!("  aether nn train --malware <dir> --clean <dir>  Обучение нейросети на своих сэмплах");
+    println!("  aether selfcheck                Run self-protection checks");
+    println!("  aether quarantine-list          List quarantined files");
+    println!("  aether quarantine-restore <id>  Restore a quarantined file");
+    println!("  aether version                  Show version");
 }
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().collect();
+    if args.len() >= 2 && args[1] == "--tray" {
+        return winapp::run_tray();
+    }
     if args.len() < 2 {
-        print_usage();
-        return ExitCode::from(2);
+        #[cfg(windows)]
+        {
+            return winapp::run_app();
+        }
+        #[cfg(not(windows))]
+        {
+            print_usage();
+            return ExitCode::from(2);
+        }
     }
     match args[1].as_str() {
         "init" => cmd_init(),
@@ -193,6 +221,10 @@ fn main() -> ExitCode {
         "extaudit" => extaudit::run_cli(),
         "usbaudit" => usbaudit::run_cli(),
         "nn" => neural::run_cli(&args[2..]),
+        "settings" => cmd_settings(&args[2..]),
+        "engines" => cmd_engines(),
+        "standards" => cmd_standards(),
+        "app" => winapp::run_app(),
         "net-mon" => cmd_net_mon(&args[2..]),
         "schedule" => schedule::run_cli(&args[2..]),
         "mail-scan" => cmd_mail_scan(&args[2..]),
@@ -225,7 +257,7 @@ fn main() -> ExitCode {
         "quarantine-list" => cmd_quarantine_list(),
         "quarantine-restore" => cmd_quarantine_restore(&args[2..]),
         "version" | "-v" | "--version" => {
-            println!("Sentinel AV {}", env!("CARGO_PKG_VERSION"));
+            println!("Aether {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
         "-h" | "--help" | "help" => {
@@ -260,7 +292,7 @@ fn cmd_init() -> ExitCode {
     let eicar = "X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*";
     let eicar_hash = sha256_hex(eicar.as_bytes());
     let lines = vec![
-        "# Sentinel AV signature database".to_string(),
+        "# Aether signature database".to_string(),
         "# Format: H|<sha256>|<name>  or  S|<string>|<name>".to_string(),
         "# version: 1.0.0".to_string(),
         format!("H|{}|Test.EICAR", eicar_hash),
@@ -311,17 +343,19 @@ fn cmd_init() -> ExitCode {
     let _ = fs::write(samples.join("fake_trojan.bin"), &fake);
     println!("[+] Test samples created in test_samples/ (eicar.txt, fake_trojan.bin, clean.txt)");
 
-    println!("\nRun 'sentinel-av scan test_samples' to test the engine.");
+    println!("\nRun 'aether scan test_samples' to test the engine.");
     ExitCode::SUCCESS
 }
 
 fn cmd_scan(args: &[String]) -> ExitCode {
     let mut target: Option<PathBuf> = None;
     let mut quarantine_flag = false;
-    let mut use_heuristics = true;
-    let mut scan_archives = true;
-    let mut deep = false;
-    let mut use_neural = true;
+    let mut use_heuristics = config::pref("heuristics");
+    let mut scan_archives = config::pref("scan_archives");
+    let mut deep = config::pref("deep_pe");
+    let mut use_neural = config::pref("neural");
+    let mut use_yara = config::pref("yara_engine");
+    let mut use_clam = config::pref("clam_engine");
     let mut jobs: Option<usize> = None;
     let mut i = 0usize;
     while i < args.len() {
@@ -332,6 +366,8 @@ fn cmd_scan(args: &[String]) -> ExitCode {
             "--no-archive" => scan_archives = false,
             "--deep" => deep = true,
             "--no-neural" => use_neural = false,
+            "--no-yara" => use_yara = false,
+            "--no-clam" => use_clam = false,
             "--jobs" => {
                 if let Some(v) = args.get(i + 1) {
                     jobs = v.parse().ok();
@@ -353,7 +389,7 @@ fn cmd_scan(args: &[String]) -> ExitCode {
     let target = match target {
         Some(t) => t,
         None => {
-            eprintln!("Missing target path. Usage: sentinel-av scan <path>");
+            eprintln!("Missing target path. Usage: aether scan <path>");
             return ExitCode::from(2);
         }
     };
@@ -366,7 +402,7 @@ fn cmd_scan(args: &[String]) -> ExitCode {
     let exe_check = self_protection::verify_executable_integrity();
     if !exe_check.ok {
         eprintln!("[!] SELF-PROTECTION WARNING: {}", exe_check.details);
-        eprintln!("[!] Continuing anyway — run 'sentinel-av selfcheck' for details.");
+        eprintln!("[!] Continuing anyway — run 'aether selfcheck' for details.");
     }
 
     // Self-protection step 2: load the signature DB (checksum verified inside).
@@ -391,6 +427,8 @@ fn cmd_scan(args: &[String]) -> ExitCode {
     let cache =
         std::sync::Arc::new(std::sync::Mutex::new(crate::cache::ScanCache::load()));
     let opts = ScanOptions {
+            use_yara: use_yara,
+            use_clam: use_clam,
             use_neural: use_neural,
         deep,
         jobs,
@@ -481,7 +519,7 @@ fn cmd_scan(args: &[String]) -> ExitCode {
 }
 
 fn cmd_selfcheck() -> ExitCode {
-    println!("Sentinel AV self-protection checks");
+    println!("Aether self-protection checks");
     println!("==================================");
     let checks = vec![
         self_protection::verify_executable_integrity(),
@@ -528,7 +566,7 @@ fn cmd_quarantine_restore(args: &[String]) -> ExitCode {
     let id = match args.first() {
         Some(s) => s.clone(),
         None => {
-            eprintln!("Usage: sentinel-av quarantine-restore <id>");
+            eprintln!("Usage: aether quarantine-restore <id>");
             return ExitCode::from(2);
         }
     };
@@ -592,7 +630,7 @@ fn cmd_watch(args: &[String]) -> ExitCode {
         i += 1;
     }
     if paths.is_empty() {
-        eprintln!("Usage: sentinel-av watch <path>... [--interval S] [--quarantine] [--no-heuristics] [--canary] [--backup]");
+        eprintln!("Usage: aether watch <path>... [--interval S] [--quarantine] [--no-heuristics] [--canary] [--backup]");
         return ExitCode::from(2);
     }
     let cfg = crate::config::Config::load();
@@ -651,14 +689,14 @@ fn cmd_dns_filter(args: &[String]) -> ExitCode {
         upstream.unwrap_or_else(|| cfg.get("dns_upstream", &dns_filter::default_upstream()));
     let filter = Arc::new(dns_filter::DnsFilter::new(upstream.clone()));
     let bind = format!("0.0.0.0:{}", port);
-    println!("Sentinel AV DNS-фильтр: слушает {} → upstream {}", bind, upstream);
+    println!("Aether DNS-фильтр: слушает {} → upstream {}", bind, upstream);
     println!(
         "Блоклист: {} доменов ({})",
         filter.blocklist.len(),
         dns_filter::blocklist_path().display()
     );
     if filter.blocklist.is_empty() {
-        println!("[!] Блоклист пуст — выполните 'sentinel-av update' для загрузки.");
+        println!("[!] Блоклист пуст — выполните 'aether update' для загрузки.");
     }
     println!(
         "Укажите DNS 127.0.0.1 (порт {}) в системе/браузере. Ctrl+C — остановить.",
@@ -678,7 +716,7 @@ fn cmd_dns_check(args: &[String]) -> ExitCode {
     let input = match args.first() {
         Some(s) => s.clone(),
         None => {
-            eprintln!("Usage: sentinel-av dns-check <url|domain>");
+            eprintln!("Usage: aether dns-check <url|domain>");
             return ExitCode::from(2);
         }
     };
@@ -686,7 +724,7 @@ fn cmd_dns_check(args: &[String]) -> ExitCode {
     let upstream = cfg.get("dns_upstream", &dns_filter::default_upstream());
     let filter = dns_filter::DnsFilter::new(upstream.clone());
     if filter.blocklist.is_empty() {
-        println!("[!] Блоклист DNS пуст (выполните 'sentinel-av update'). Только проверка резолва.");
+        println!("[!] Блоклист DNS пуст (выполните 'aether update'). Только проверка резолва.");
     }
     let report = dns_filter::check_link(&input, &filter, &upstream);
     println!("Ввод:      {}", report.input);
@@ -1007,6 +1045,8 @@ fn cmd_mail_scan(args: &[String]) -> ExitCode {
         Err(c) => return c,
     };
     let opts = ScanOptions {
+            use_yara: true,
+            use_clam: true,
             use_neural: true,
         deep: false,
         jobs: None,
@@ -1079,7 +1119,7 @@ fn cmd_clean(args: &[String]) -> ExitCode {
             rep.candidates,
             crate::cleaner::human_size(rep.would_free_bytes)
         );
-        println!("[clean] для удаления: sentinel-av clean --apply --days {}", days);
+        println!("[clean] для удаления: aether clean --apply --days {}", days);
     }
     ExitCode::SUCCESS
 }
@@ -1316,7 +1356,7 @@ fn cmd_backups(args: &[String]) -> ExitCode {
         _ => {
             let list = crate::watch::list_backups();
             if list.is_empty() {
-                println!("Бэкапов нет. Включите снапшоты: sentinel-av watch <папки> --backup");
+                println!("Бэкапов нет. Включите снапшоты: aether watch <папки> --backup");
                 return ExitCode::SUCCESS;
             }
             for b in &list {
@@ -1407,7 +1447,7 @@ fn cmd_privacy(args: &[String]) -> ExitCode {
             "noted",
         );
     } else {
-        println!("[*] Для очистки: sentinel-av privacy --apply");
+        println!("[*] Для очистки: aether privacy --apply");
     }
     ExitCode::SUCCESS
 }
@@ -1429,7 +1469,7 @@ fn cmd_urlscan(args: &[String]) -> ExitCode {
     };
     println!("Вердикт: {} (оценка {}/100)", verdict_ru, rep.score);
     if rep.dns_blocked {
-        println!("  ! домен в блоклисте Sentinel AV");
+        println!("  ! домен в блоклисте Aether");
     }
     if !rep.http_code.is_empty() {
         println!("HTTP: {} → {}", rep.http_code, if rep.final_url.is_empty() { url.as_str() } else { &rep.final_url });
@@ -1522,6 +1562,159 @@ fn cmd_camcheck(args: &[String]) -> ExitCode {
     for a in &apps {
         println!("  {:<12} {:<55} {}", a.kind, a.app, if a.consent.is_empty() { "—" } else { &a.consent });
     }
-    println!("[*] Запретить всем: sentinel-av camcheck --deny-all (Windows)");
+    println!("[*] Запретить всем: aether camcheck --deny-all (Windows)");
     ExitCode::SUCCESS
+}
+
+
+fn cmd_settings(args: &[String]) -> ExitCode {
+    match args.get(0).map(|a| a.as_str()) {
+        Some("set") => {
+            let (key, val) = match (args.get(1), args.get(2)) {
+                (Some(k), Some(v)) => (k.clone(), v.clone()),
+                _ => {
+                    eprintln!("Usage: aether settings set <key> on|off");
+                    return ExitCode::from(2);
+                }
+            };
+            let on = matches!(val.to_lowercase().as_str(), "on" | "1" | "true" | "yes");
+            match config::set_pref(&key, on) {
+                Ok(()) => {
+                    println!("{} = {}", key, if on { "on" } else { "off" });
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("[X] {}", e);
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        Some("get") => {
+            match args.get(1) {
+                Some(k) => {
+                    if config::setting_def(k).is_some() {
+                        println!("{}", if config::pref(k) { "on" } else { "off" });
+                        ExitCode::SUCCESS
+                    } else {
+                        eprintln!("[X] неизвестная настройка: {}", k);
+                        ExitCode::FAILURE
+                    }
+                }
+                None => ExitCode::from(2),
+            }
+        }
+        _ => {
+            let mut group = "";
+            for (def, on) in config::prefs_snapshot() {
+                if def.group != group {
+                    group = def.group;
+                    println!("\n{}", group);
+                }
+                println!(
+                    "  [{}] {:<20} {}{}",
+                    if on { "x" } else { " " },
+                    def.key,
+                    def.label,
+                    if def.desc.is_empty() { "" } else { " — " }
+                );
+                if !def.desc.is_empty() {
+                    println!("      {}", def.desc);
+                }
+            }
+            println!("\nИзменить: aether settings set <key> on|off  (либо экран «Настройки» в приложении)");
+            ExitCode::SUCCESS
+        }
+    }
+}
+
+fn cmd_engines() -> ExitCode {
+    let sig_count = signatures::SignatureDb::load(&self_protection::db_path())
+        .map(|db| db.len())
+        .unwrap_or(0);
+    println!("Движки Aether:");
+    println!("  [{}] Сигнатуры (SHA-256/MD5/SHA-1/hex): {} записей",
+        if sig_count > 0 { "x" } else { " " }, sig_count);
+    let nn = neural::model_info();
+    println!("  [{}] Нейросеть: {} ({}), dims={:?}, malware/clean сэмплов: {}/{}",
+        if config::pref("neural") && nn.present { "x" } else { " " },
+        if nn.present { "доступна" } else { "нет модели" },
+        nn.source, nn.dims, nn.pos, nn.neg);
+    let yr = yara::global_engine().rule_count();
+    println!("  [{}] YARA: {} правил (встроенные + <data>/yara/)",
+        if config::pref("yara_engine") { "x" } else { " " }, yr);
+    let (m5, s256, pats) = clam::global_db().counts();
+    println!("  [{}] ClamAV-формат: MD5={} SHA256={} hex-паттернов={} (каталог {})",
+        if config::pref("clam_engine") { "x" } else { " " }, m5, s256, pats,
+        clam::user_db_dir().display());
+    let (dscore, _) = (0u32, ());
+    let _ = dscore;
+    println!("  Эвристика: {}, глубокий PE по умолчанию: {}",
+        if config::pref("heuristics") { "on" } else { "off" },
+        if config::pref("deep_pe") { "on" } else { "off" });
+    ExitCode::SUCCESS
+}
+
+fn cmd_standards() -> ExitCode {
+    let mut fails = 0u32;
+    let mut warns = 0u32;
+    let mut line = |ok: bool, name: &str, detail: &str, is_fail: bool| {
+        if ok {
+            println!("[PASS] {:<34} {}", name, detail);
+        } else if is_fail {
+            fails += 1;
+            println!("[FAIL] {:<34} {}", name, detail);
+        } else {
+            warns += 1;
+            println!("[WARN] {:<34} {}", name, detail);
+        }
+    };
+    println!("Aether — проверка соответствия стандартам AV-индустрии:");
+    // 1. EICAR detection through the full engine
+    let eicar = b"X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*";
+    let tmp = std::env::temp_dir().join(format!("aether-eicar-{}.txt", std::process::id()));
+    let eicar_ok = (|| -> bool {
+        if std::fs::write(&tmp, eicar).is_err() { return false; }
+        let detected = (|| -> bool {
+            let db = match signatures::SignatureDb::load(&self_protection::db_path()) {
+                Ok(db) => db,
+                Err(_) => return false,
+            };
+            let opts = scanner::ScanOptions {
+                use_yara: true,
+                use_clam: true,
+                use_neural: true,
+                use_heuristics: true,
+                scan_archives: true,
+                cache: None,
+                deep: false,
+                jobs: Some(1),
+            };
+            scanner::scan_file(&tmp, &db, &opts)
+                .iter()
+                .any(|r| r.status == scanner::ScanStatus::Infected || r.status == scanner::ScanStatus::Suspicious)
+        })();
+        let _ = std::fs::remove_file(&tmp);
+        detected
+    })();
+    line(eicar_ok, "EICAR test-file detection", "эталонный тест всех AV", true);
+    // 2. Signed updates
+    let base = self_update::update_base();
+    line(base.contains("keelspar/Aether"), "Signed self-update channel", &base, false);
+    // 3. Self-protection integrity
+    let integ = self_protection::verify_executable_integrity();
+    line(integ.ok, "Executable integrity (self-protection)", &integ.details, false);
+    // 4. Signature DB checksum
+    let db_ok = signatures::SignatureDb::load(&self_protection::db_path()).is_ok();
+    line(db_ok, "Signature DB integrity", if db_ok { "checksum ok" } else { "выполните: aether init" }, false);
+    // 5. Neural model present
+    let nn = neural::model_info();
+    line(nn.present, "Neural classifier model", &format!("{} {:?}", nn.source, nn.dims), false);
+    // 6. YARA rules loaded
+    let yr = yara::global_engine().rule_count();
+    line(yr >= 10, "YARA ruleset", &format!("{} правил", yr), false);
+    // 7. Quarantine writable
+    let quar_ok = std::fs::create_dir_all(quarantine::quarantine_dir()).is_ok();
+    line(quar_ok, "Quarantine isolation", "каталог доступен", true);
+    println!("Итог: FAIL={}, WARN={}", fails, warns);
+    if fails > 0 { ExitCode::FAILURE } else { ExitCode::SUCCESS }
 }
