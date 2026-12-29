@@ -1,0 +1,6 @@
+{
+  "version": "0.1.0-beta.1",
+  "channel": "beta",
+  "prerelease": true,
+  "notes": "Первая публичная бета Aether: темы Void/Sakura/Cyber, боковая ИИ-панель (ChatGPT/Claude/Gemini/DeepSeek/Grok/Perplexity), VPN (WireGuard/прокси), GX Control, Chromium-расширения MV3, вход Google и автообновления через GitHub Releases. Репозиторий: keelspar/Aether."
+}

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 📦 Релизы и скачивание
+    url: https://github.com/keelspar/Aether/releases
+    about: "Готовые сборки Aether (.exe для Windows)"
+  - name: 🛡️ Настройка VPN
+    url: https://github.com/keelspar/Aether/blob/main/vpn/README.md
+    about: "WireGuard-конфиг и прокси"

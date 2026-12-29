@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aether — браузер для геймеров</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-theme="void">
+
+<!-- ===== Кастомная шапка окна (Windows / Electron) ===== -->
+<header id="titlebar">
+  <div class="logo"><span class="logo-mark">Æ</span><span class="logo-text">AETHER</span><span class="logo-badge">GX-style</span></div>
+  <div id="window-controls">
+    <button id="win-min" title="Свернуть">—</button>
+    <button id="win-max" title="Развернуть">▢</button>
+    <button id="win-close" title="Закрыть">✕</button>
+  </div>
+</header>
+
+<!-- ===== Вкладки ===== -->
+<nav id="tabbar">
+  <div id="tabs" role="tablist"></div>
+  <button id="tab-new" title="Новая вкладка (Ctrl+T)">＋</button>
+  <div class="tabbar-spacer"></div>
+  <button id="btn-gx" class="pill-btn" title="GX Control: лимиты CPU / RAM / сети">🎮 GX Control</button>
+</nav>
+
+<!-- ===== Адресная строка ===== -->
+<div id="toolbar">
+  <div class="nav-btns">
+    <button id="nav-back" title="Назад">‹</button>
+    <button id="nav-forward" title="Вперёд">›</button>
+    <button id="nav-reload" title="Обновить (F5)">↻</button>
+    <button id="nav-home" title="Домашняя">⌂</button>
+  </div>
+
+  <div id="omnibox-wrap" title="Поиск или адрес">
+    <span id="lock-icon">🔒</span>
+    <input id="omnibox" type="text" spellcheck="false" placeholder="Поиск или ввод адреса…">
+    <button id="btn-star" title="В закладки">☆</button>
+  </div>
+
+  <button id="btn-ext" class="tool-btn" title="Расширения (Chromium / MV3)">🧩<span id="ext-count"></span></button>
+
+  <!-- VPN-кнопка -->
+  <button id="btn-vpn" class="vpn-btn off" title="VPN: клик — включить/выключить">
+    <span class="vpn-dot"></span><span id="vpn-label">VPN выкл</span>
+  </button>
+
+  <!-- Синхронизация Google -->
+  <button id="btn-google" class="tool-btn google-btn" title="Вход / синхронизация Google-аккаунта">
+    <span class="g-avatar" id="google-avatar">G</span><span id="google-label">Войти</span>
+  </button>
+
+  <button id="btn-customize" class="tool-btn accent-btn" title="Кастомизация: темы, аватарки, прозрачность">🎨 Тема</button>
+  <button id="btn-update" class="tool-btn" title="Проверить обновления">⟳</button>
+</div>
+
+<!-- ===== Закладки ===== -->
+<div id="bookmarks-bar"><div id="bookmarks"></div></div>
+
+<!-- ===== Главная область: контент + ИИ-панель ===== -->
+<main id="workspace">
+  <section id="content-area">
+    <!-- Сюда JS вставляет webview (Electron) / iframe или стартовую страницу (демо) -->
+    <div id="pages"></div>
+    <div id="load-bar"><span id="load-fill"></span></div>
+  </section>
+
+  <!-- Боковая панель нейросетей (свёрнутая в рейку) -->
+  <aside id="ai-panel" class="collapsed">
+    <div id="ai-rail">
+      <button class="ai-rail-btn" data-ai="chatgpt" title="ChatGPT">🤖</button>
+      <button class="ai-rail-btn" data-ai="claude" title="Claude">✳️</button>
+      <button class="ai-rail-btn" data-ai="gemini" title="Gemini">✨</button>
+      <button class="ai-rail-btn" data-ai="deepseek" title="DeepSeek">🐋</button>
+      <button class="ai-rail-btn" data-ai="grok" title="Grok">🛰️</button>
+      <button class="ai-rail-btn" data-ai="perplexity" title="Perplexity">🔎</button>
+      <div class="ai-rail-sep"></div>
+      <button class="ai-rail-btn" id="ai-collapse-btn" title="Свернуть / развернуть панель">⇄</button>
+    </div>
+
+    <div id="ai-body">
+      <div id="ai-header">
+        <div id="ai-tabs">
+          <button data-ai="chatgpt" class="active">ChatGPT</button>
+          <button data-ai="gemini">Gemini</button>
+          <button data-ai="deepseek">DeepSeek</button>
+          <button data-ai="claude">Claude</button>
+        </div>
+        <button id="ai-close" title="Свернуть">»</button>
+      </div>
+      <div id="ai-pages"></div>
+      <div id="ai-hint">Сайты нейросетей могут запрещать встраивание в iframe — тогда откройте сервис кнопкой ниже в обычной вкладке. В Electron-версии используется webview, и чаты работают полноценно.</div>
+      <button id="ai-open-tab" class="wide-btn">Открыть текущий ИИ-чат во вкладке ↗</button>
+    </div>
+  </aside>
+</main>
+
+<!-- ===== Статус-бар ===== -->
+<footer id="statusbar">
+  <span id="status-vpn">🛡️ VPN: выключен</span>
+  <span class="sep"></span>
+  <span id="status-theme">Тема: Void Galaxy</span>
+  <span class="sep"></span>
+  <span id="status-update">Обновления: GitHub Releases</span>
+  <span class="spacer"></span>
+  <span id="status-gx">CPU <b id="gx-cpu">12%</b> · RAM <b id="gx-ram">38%</b> · Пинг <b id="gx-ping">24мс</b></span>
+</footer>
+
+<!-- ===== Панель кастомизации ===== -->
+<div id="drawer-scrim" hidden></div>
+<aside id="customize-drawer" hidden>
+  <div class="drawer-head"><h2>🎨 Кастомизация Aether</h2><button id="drawer-close">✕</button></div>
+
+  <h3>Готовые темы (аниме / геймеры)</h3>
+  <div id="theme-grid">
+    <button class="theme-card" data-theme-card="void">
+      <img src="../assets/wallpapers/void-galaxy.jpg" alt="Void Galaxy" onerror="this.style.display='none'">
+      <span>Void Galaxy</span><small>тёмная галактика · фиолет</small>
+    </button>
+    <button class="theme-card" data-theme-card="sakura">
+      <img src="../assets/wallpapers/anime-sakura.jpg" alt="Sakura Neon" onerror="this.style.display='none'">
+      <span>Sakura Neon</span><small>аниме · розовый неон</small>
+    </button>
+    <button class="theme-card" data-theme-card="cyber">
+      <img src="../assets/wallpapers/cyber-neon.jpg" alt="Cyber Neon" onerror="this.style.display='none'">
+      <span>Cyber Neon</span><small>киберпанк · циан/маджента</small>
+    </button>
+    <button class="theme-card" data-theme-card="crimson">
+      <span class="theme-swatch crimson"></span><span>Crimson Rage</span><small>красный геймерский</small>
+    </button>
+    <button class="theme-card" data-theme-card="forest">
+      <span class="theme-swatch forest"></span><span>Forest Steam</span><small>зелёный, спокойный</small>
+    </button>
+    <button class="theme-card" data-theme-card="mono">
+      <span class="theme-swatch mono"></span><span>Monochrome</span><small>чёрно-белый минимализм</small>
+    </button>
+  </div>
+
+  <h3>Акцентный цвет</h3>
+  <div class="row">
+    <input type="color" id="accent-picker" value="#8b5cf6">
+    <div id="accent-swatches">
+      <button style="--c:#8b5cf6" data-accent="#8b5cf6"></button>
+      <button style="--c:#ec4899" data-accent="#ec4899"></button>
+      <button style="--c:#22d3ee" data-accent="#22d3ee"></button>
+      <button style="--c:#f43f5e" data-accent="#f43f5e"></button>
+      <button style="--c:#84cc16" data-accent="#84cc16"></button>
+      <button style="--c:#f59e0b" data-accent="#f59e0b"></button>
+    </div>
+  </div>
+
+  <h3>Прозрачность интерфейса <span id="opacity-val">92%</span></h3>
+  <input type="range" id="opacity-range" min="55" max="100" value="92">
+
+  <h3>Фон стартовой страницы</h3>
+  <div class="row wrap">
+    <button class="mini-btn" data-bg="theme">Как тема</button>
+    <button class="mini-btn" data-bg="none">Без фона</button>
+    <button class="mini-btn" id="btn-pick-wallpaper">Выбрать картинку…</button>
+  </div>
+  <p class="hint">Своя картинка сохраняется локально в профиле. В Electron-версии можно выбрать любой файл .jpg/.png.</p>
+
+  <h3>Режим интерфейса</h3>
+  <label class="check"><input type="checkbox" id="chk-compact"> Компактные вкладки</label>
+  <label class="check"><input type="checkbox" id="chk-gamer" checked> Геймерский режим (GX-виджеты на стартовой)</label>
+  <label class="check"><input type="checkbox" id="chk-bookmarks" checked> Панель закладок</label>
+</aside>
+
+<!-- ===== GX Control (как в Opera GX) ===== -->
+<aside id="gx-panel" hidden>
+  <div class="drawer-head"><h2>🎮 GX Control</h2><button id="gx-close">✕</button></div>
+  <p class="hint">Лимиты для игр: браузер не будет «съедать» всю машину. В веб-демо значения наглядные; в Electron-версии лимиты применяются к webview-процессов.</p>
+  <label>Лимит CPU <b id="gx-cpu-lim-label">100%</b></label>
+  <input type="range" id="gx-cpu-lim" min="10" max="100" value="100">
+  <label>Лимит RAM <b id="gx-ram-lim-label">без лимита</b></label>
+  <input type="range" id="gx-ram-lim" min="20" max="100" value="100">
+  <label>Лимит сети <b id="gx-net-lim-label">без лимита</b></label>
+  <input type="range" id="gx-net-lim" min="10" max="100" value="100">
+  <div class="row"><span>CPU</span><div class="meter"><i id="meter-cpu"></i></div><b id="meter-cpu-v">12%</b></div>
+  <div class="row"><span>RAM</span><div class="meter"><i id="meter-ram"></i></div><b id="meter-ram-v">38%</b></div>
+</aside>
+
+<!-- ===== Модалка: Google Sync / VPN / Расширения / Настройки ===== -->
+<div id="modal-scrim" hidden>
+  <div id="modal" role="dialog" aria-modal="true">
+    <div class="drawer-head"><h2 id="modal-title">Настройки</h2><button id="modal-close">✕</button></div>
+    <div id="modal-content"></div>
+  </div>
+</div>
+
+<div id="toasts"></div>
+
+<script src="app.js"></script>
+</body>
+</html>

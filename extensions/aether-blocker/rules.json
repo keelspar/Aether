@@ -1,0 +1,6 @@
+[
+  { "id": 1, "priority": 1, "action": { "type": "block" },
+    "condition": { "requestDomains": ["doubleclick.net", "googlesyndication.com", "adsystem.com", "adservice.google.com"] } },
+  { "id": 2, "priority": 1, "action": { "type": "block" },
+    "condition": { "requestDomains": ["mc.yandex.ru", "analytics.twitter.com", "graph.facebook.com"] } }
+]

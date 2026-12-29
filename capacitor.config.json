@@ -1,0 +1,12 @@
+{
+  "appId": "com.aether.browser",
+  "appName": "Aether",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": false
+  },
+  "plugins": {
+    "SplashScreen": { "launchShowDuration": 600, "backgroundColor": "#0b0614" }
+  }
+}

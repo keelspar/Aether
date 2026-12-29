@@ -1,0 +1,40 @@
+name: 🐛 Баг
+description: Что-то сломалось в Aether
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Платформа
+      options:
+        - Windows (Electron)
+        - Android (Capacitor)
+        - Веб-демо (renderer)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Версия Aether
+      placeholder: "0.1.0-beta.1"
+  - type: textarea
+    id: steps
+    attributes:
+      label: Шаги воспроизведения
+      placeholder: "1. Открыл…\n2. Нажал…\n3. Увидел…"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Ожидаемое поведение
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Что произошло на самом деле
+      description: "Приложите скриншот или текст ошибки. НЕ прикладывайте токены, пароли и VPN-конфиги (.conf)!"
+    validations:
+      required: true
