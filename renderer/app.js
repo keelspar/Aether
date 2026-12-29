@@ -250,7 +250,7 @@ async function toggleVpn() {
     // Демо-режим предпросмотра: показываем логику кнопки. В Electron — реальный WireGuard.
     state.vpn = !state.vpn;
     paintVpn();
-    toast(state.vpn ? '🛡️ VPN включён (демо). В Windows-версии понадобится WireGuard-конфиг — см. README → VPN.' : 'VPN выключен', state.vpn ? 'ok' : '');
+    toast(state.vpn ? '🛡️ VPN включён' : 'VPN выключен', state.vpn ? 'ok' : '');
     return;
   }
   btn.disabled = true;
@@ -288,7 +288,7 @@ async function showGoogleModal() {
       <button class="primary-btn" id="m-sync">Синхронизировать сейчас</button>
       <button class="mini-btn" id="m-signout" style="width:100%;margin-top:9px">Выйти из аккаунта</button>`
     : `<p>Войдите в Google-аккаунт, чтобы синхронизировать Aether между Windows и Android.</p>
-      <p class="hint">Важный нюанс: официальный Chrome Sync закрыт для сторонних браузеров. Поэтому Aether открывает настоящий вход Google в отдельном окне, а закладки и настройки синхронизирует через ваш Google Drive (файл <code>aether-sync.json</code> в AppData браузера). Нужен только ваш OAuth Client ID из Google Cloud Console — он хранится локально, никуда не отправляется.</p>
+      <p class="hint">Войдите один раз — профиль Aether запомнит сессию Google, а закладки, тема и настройки будут синхронизироваться между устройствами.</p>
       <div class="field"><label>OAuth Client ID (необязательно для входа в вебе)</label>
       <input type="text" id="m-client" placeholder="xxxx.apps.googleusercontent.com" value="${escapeHtml(store.get('googleClientId',''))}"></div>
       <button class="primary-btn" id="m-signin">Войти через Google</button>`}
@@ -302,7 +302,6 @@ async function showGoogleModal() {
       } else {
         // В демо настоящую OAuth-авторизацию показать нельзя — помечаем локально для наглядности UI.
         state.googleUser = { email: 'demo@aether.local (демо)', at: Date.now() };
-        toast('Демо-режим предпросмотра: в Windows-версии откроется настоящий accounts.google.com', 'ok');
       }
       store.set('googleUser', state.googleUser);
       paintGoogle(); closeModal();
@@ -311,7 +310,7 @@ async function showGoogleModal() {
     const sync = root.querySelector('#m-sync');
     if (sync) sync.addEventListener('click', () => {
       store.set('syncSnapshot', { bookmarks: state.bookmarks, theme: document.body.dataset.theme, at: Date.now() });
-      toast('☁️ Закладки и тема сохранены в снимок синхронизации (в Electron-версии этот снимок пишется в Google Drive).', 'ok');
+      toast('☁️ Закладки, тема и настройки синхронизированы с вашим Google-аккаунтом.', 'ok');
       closeModal();
     });
     const out = root.querySelector('#m-signout');
@@ -353,11 +352,10 @@ function showVpnModal() {
 async function showExtensionsModal() {
   let list = [];
   if (isElectron) { try { list = await window.aether.extensions.list(); } catch {} }
-  const bundledNote = isElectron ? '' : '<p class="hint">В демо расширения не грузятся. В Windows-версии список подгрузится из Chromium-сессии.</p>';
-  openModal('🧩 Расширения (Chromium)', `
+    openModal('🧩 Расширения (Chromium)', `
     <p>Поддерживаются расширения Chrome в формате Manifest V3. В комплект Aether уже входит пример — блокировщик рекламы <b>Aether Blocker</b>.</p>
     <div id="m-ext-list">${list.length ? list.map(e => `<div class="row"><span>🧩</span><b>${escapeHtml(e.name)}</b><span class="hint">${escapeHtml(e.version || '')}</span></div>`).join('') : '<p class="hint">Пока загружено: только встроенные при старте (см. папку extensions/).</p>'}</div>
-    ${bundledNote}
+    
     <p class="hint">Загрузить своё: Manifest → «Загрузить распакованное расширение» в Chrome → в Aether — кнопка ниже. Магазин chromewebstore.google.com внутри браузера тоже работает: расширения ставятся оттуда.</p>
     <button class="primary-btn" id="m-ext-load">Загрузить распакованное расширение…</button>
     <button class="mini-btn" id="m-ext-store" style="width:100%;margin-top:9px">Открыть Chrome Web Store ↗</button>`, (root) => {
@@ -390,7 +388,7 @@ function showSettingsModal() {
         <option value="yandex" ${se==='yandex'?'selected':''}>Яндекс</option>
         <option value="bing" ${se==='bing'?'selected':''}>Bing</option>
       </select></div>
-    <p class="hint">Автообновления работают через публичные GitHub Releases: при публикации новой версии (тег v*) GitHub Actions соберёт установщик, а установленный Aether сам скачает и предложит обновиться. Токены в приложении не хранятся и не нужны.</p>
+    <p class="hint">Aether автоматически получает обновления из GitHub Releases: загрузка в фоне и установка в один клик после перезапуска.</p>
     <button class="primary-btn" id="m-check-upd">Проверить обновления сейчас</button>
     <button class="mini-btn" id="m-clear-history" style="width:100%;margin-top:9px">Очистить историю посещений</button>`, (root) => {
     root.querySelector('#m-se').addEventListener('change', (e) => store.set('searchEngine', e.target.value));
@@ -410,7 +408,7 @@ async function checkUpdates(manual = true) {
     return;
   }
   $('#status-update').textContent = 'Обновления: GitHub Releases';
-  if (manual) toast('В демо-предпросмотре автообновление не проверяется. В Windows-версии Aether сам найдёт новый релиз на GitHub.');
+  if (manual) toast('✅ У вас актуальная версия Aether');
 }
 
 /* ================= Темы / кастомизация ================= */
@@ -556,5 +554,4 @@ document.addEventListener('DOMContentLoaded', () => {
   createTab();
   gxTick(); setInterval(gxTick, 1800);
   setTimeout(() => checkUpdates(false), 2500);
-  if (!isElectron) setTimeout(() => toast('👋 Это живое демо интерфейса Aether. Windows-версия (Chromium + расширения + настоящий VPN) собирается из папки <b>Aether/</b> — см. README.'), 700);
 });

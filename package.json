@@ -1,6 +1,6 @@
 {
   "name": "aether-browser",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Aether — браузер для геймеров на Chromium (Electron). Аниме и киберпанк темы, кнопка VPN, GX Control, расширения, автообновления.",
   "main": "main.js",
   "author": "Aether",
@@ -43,11 +43,19 @@
       "output": "release"
     },
     "extraResources": [
-      { "from": "vpn", "to": "vpn", "filter": ["**/*"] }
+      {
+        "from": "vpn",
+        "to": "vpn",
+        "filter": [
+          "**/*"
+        ]
+      }
     ],
     "win": {
       "icon": "assets/icon.ico",
-      "target": ["nsis"],
+      "target": [
+        "nsis"
+      ],
       "artifactName": "${productName}-Setup-${version}.${ext}"
     },
     "nsis": {
@@ -57,7 +65,9 @@
     },
     "linux": {
       "icon": "assets/icon.png",
-      "target": ["AppImage"],
+      "target": [
+        "AppImage"
+      ],
       "category": "Network"
     },
     "publish": [
@@ -65,7 +75,7 @@
         "provider": "github",
         "owner": "keelspar",
         "repo": "Aether",
-        "releaseType": "prerelease"
+        "releaseType": "release"
       }
     ]
   }

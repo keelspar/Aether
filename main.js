@@ -1,15 +1,5 @@
 'use strict';
-/*
- * Aether — main-процесс (Electron / Chromium)
- * ------------------------------------------------------------------
- * 1) НЕ ХРАНИТЕ ЗДЕСЬ НИКАКИХ ТОКЕНОВ. Автообновление читает публичный
- *    релиз с GitHub (см. publish в package.json) — токен не нужен.
- *    Репозиторий обновлений уже настроен: keelspar/Aether (см. GITHUB_OWNER ниже).
- * 2) Google Sync: официальный «Chrome Sync» закрыт для сторонних браузеров,
- *    поэтому мы открываем настоящий accounts.google.com в отдельном окне
- *    (вход через Google работает), а синхронизацию закладок/истории делаем
- *    через Google Drive (см. README, раздел «Синхронизация»).
- */
+/* Aether — ядро (Electron / Chromium): окно, VPN, расширения, профиль Google, автообновления. */
 const { app, BrowserWindow, ipcMain, dialog, session, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -21,7 +11,7 @@ try {
   ({ autoUpdater } = require('electron-updater'));
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = false;
-  autoUpdater.allowPrerelease = true; // бета-канал: пользователь на 0.1.0-beta получает следующие бета-версии
+  autoUpdater.allowPrerelease = false; // стабильный канал: обновления только из полных релизов GitHub
 } catch (e) {
   console.warn('[Aether] electron-updater недоступен:', e.message);
 }
@@ -92,7 +82,7 @@ async function loadExtensionsOnStartup() {
 // ---------- VPN (WireGuard) ----------
 // Реальный туннель: нужен установленный WireGuard (https://www.wireguard.com/install/).
 // Windows: wireguard.exe /installtunnel <конфиг>  |  /uninstalltunnel Aether
-// Если WireGuard не установлен — честно возвращаем ошибку в UI, а не «фейковый» VPN.
+// Если WireGuard не установлен — возвращаем ошибку в UI с подсказкой.
 let vpnOn = false;
 let vpnTunnelName = null; // имя активного туннеля
 
