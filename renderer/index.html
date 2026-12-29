@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Aether — браузер для геймеров</title>
+<link rel="icon" href="../assets/icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-theme="void">
@@ -55,12 +56,13 @@
 
   <button id="btn-customize" class="tool-btn accent-btn" title="Кастомизация: темы, аватарки, прозрачность">🎨 Тема</button>
   <button id="btn-update" class="tool-btn" title="Проверить обновления">⟳</button>
+  <button id="btn-settings" class="tool-btn" title="Настройки">⚙️</button>
 </div>
 
 <!-- ===== Закладки ===== -->
 <div id="bookmarks-bar"><div id="bookmarks"></div></div>
 
-<!-- ===== Главная область: контент + ИИ-панель ===== -->
+<!-- ===== Главная область: контент ===== -->
 <main id="workspace">
   <section id="content-area">
     <!-- Сюда JS вставляет webview (Electron) / iframe или стартовую страницу (демо) -->
@@ -68,34 +70,6 @@
     <div id="load-bar"><span id="load-fill"></span></div>
   </section>
 
-  <!-- Боковая панель нейросетей (свёрнутая в рейку) -->
-  <aside id="ai-panel" class="collapsed">
-    <div id="ai-rail">
-      <button class="ai-rail-btn" data-ai="chatgpt" title="ChatGPT">🤖</button>
-      <button class="ai-rail-btn" data-ai="claude" title="Claude">✳️</button>
-      <button class="ai-rail-btn" data-ai="gemini" title="Gemini">✨</button>
-      <button class="ai-rail-btn" data-ai="deepseek" title="DeepSeek">🐋</button>
-      <button class="ai-rail-btn" data-ai="grok" title="Grok">🛰️</button>
-      <button class="ai-rail-btn" data-ai="perplexity" title="Perplexity">🔎</button>
-      <div class="ai-rail-sep"></div>
-      <button class="ai-rail-btn" id="ai-collapse-btn" title="Свернуть / развернуть панель">⇄</button>
-    </div>
-
-    <div id="ai-body">
-      <div id="ai-header">
-        <div id="ai-tabs">
-          <button data-ai="chatgpt" class="active">ChatGPT</button>
-          <button data-ai="gemini">Gemini</button>
-          <button data-ai="deepseek">DeepSeek</button>
-          <button data-ai="claude">Claude</button>
-        </div>
-        <button id="ai-close" title="Свернуть">»</button>
-      </div>
-      <div id="ai-pages"></div>
-      <div id="ai-hint">Сайты нейросетей могут запрещать встраивание в iframe — тогда откройте сервис кнопкой ниже в обычной вкладке. В Electron-версии используется webview, и чаты работают полноценно.</div>
-      <button id="ai-open-tab" class="wide-btn">Открыть текущий ИИ-чат во вкладке ↗</button>
-    </div>
-  </aside>
 </main>
 
 <!-- ===== Статус-бар ===== -->

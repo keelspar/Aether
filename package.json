@@ -1,22 +1,22 @@
 {
   "name": "aether-browser",
   "version": "0.1.0",
-  "description": "Aether — браузер для геймеров на Chromium (Electron). Тёмные/аниме темы, ИИ-панель, VPN, расширения, автообновления.",
+  "description": "Aether — браузер для геймеров на Chromium (Electron). Аниме и киберпанк темы, кнопка VPN, GX Control, расширения, автообновления.",
   "main": "main.js",
   "author": "Aether",
   "license": "MIT",
+  "private": true,
   "scripts": {
     "start": "electron .",
     "demo": "python3 -m http.server 5173 --bind 0.0.0.0",
     "pack": "electron-builder --dir",
-    "dist:win": "electron-builder --win nsis",
+    "dist:win": "electron-builder --win nsis --publish never",
     "dist:linux": "electron-builder --linux AppImage",
     "android:sync": "npx cap sync android",
     "android:open": "npx cap open android"
   },
   "dependencies": {
     "@capacitor/android": "^6.1.2",
-    "@capacitor/app": "^6.0.1",
     "@capacitor/core": "^6.1.2",
     "electron-updater": "^6.3.9"
   },
@@ -29,6 +29,8 @@
     "appId": "com.aether.browser",
     "productName": "Aether",
     "asar": true,
+    "compression": "normal",
+    "removePackageScripts": true,
     "files": [
       "main.js",
       "preload.js",
@@ -44,6 +46,7 @@
       { "from": "vpn", "to": "vpn", "filter": ["**/*"] }
     ],
     "win": {
+      "icon": "assets/icon.ico",
       "target": ["nsis"],
       "artifactName": "${productName}-Setup-${version}.${ext}"
     },
@@ -53,6 +56,7 @@
       "shortcutName": "Aether"
     },
     "linux": {
+      "icon": "assets/icon.png",
       "target": ["AppImage"],
       "category": "Network"
     },

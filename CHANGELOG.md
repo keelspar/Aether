@@ -12,7 +12,6 @@
 
 ### Добавлено
 - Кастомное окно в стиле Opera GX, вкладки на Chromium (`<webview>`), адресная строка, закладки и история.
-- Боковая панель нейросетей (свёрнутый рейл): ChatGPT, Claude, Gemini, DeepSeek, Grok, Perplexity.
 - Темы: Void Galaxy, Sakura Neon, Cyber Neon, Crimson Rage, Forest Steam, Monochrome; свои обои, акцентный цвет, прозрачность интерфейса.
 - Стартовая страница геймера: часы, плитки сервисов, GX-виджеты CPU/RAM/пинга.
 - GX Control: лимиты CPU/RAM/сети.

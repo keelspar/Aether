@@ -9,7 +9,7 @@
 > **🌐 Веб-демо интерфейса:** [keelspar.github.io/Aether](https://keelspar.github.io/Aether/) (если GitHub Pages включён).
 
 Aether — браузер в духе Opera GX для Windows и Android: куча кастомизации, аниме/игровые темы,
-боковая панель нейросетей, кнопка VPN, расширения Chromium и автообновления через GitHub Releases.
+кнопка VPN, GX Control, расширения Chromium и автообновления через GitHub Releases.
 
 **Статус: бета `0.1.0-beta.1`.**
 
@@ -45,9 +45,8 @@ Aether — браузер в духе Opera GX для Windows и Android: куч
 | **Окно в стиле Opera GX** | Кастомная шапка без рамок (`frame:false`), свои кнопки окна, неоновый акцент |
 | **Вкладки** | `<webview>` (Windows) / WebView-окно на вкладку (Android). Ctrl+T / Ctrl+W / Ctrl+L, F5 |
 | **Адресная строка** | Поиск или URL, поисковик на выбор (Google/DuckDuckGo/Яндекс/Bing), ⭐ закладки, панель закладок |
-| **Боковая панель нейросетей** | Свёрнутый рейл справа: ChatGPT, Claude, Gemini, DeepSeek, Grok, Perplexity. Клик — чат разворачивается в панель; история чатов живёт на стороне сервисов (вы входите один раз) |
 | **Темы** | Void Galaxy, Sakura Neon, Cyber Neon (+ Crimson/Forest/Mono). Свои обои (любая картинка), акцентный цвет, прозрачность панелей, компакт-режим. Всё сохраняется в профиль |
-| **Стартовая страница геймера** | Часы, поиск, плитки (YouTube/Twitch/Steam/Discord/ChatGPT…), GX-виджеты CPU/RAM/пинга и состояния VPN |
+| **Стартовая страница геймера** | Часы, поиск, плитки (YouTube/Twitch/Steam/Discord/Epic Games…), GX-виджеты CPU/RAM/пинга и состояния VPN |
 | **GX Control** | Слайдеры-лимиты CPU/RAM/сети как в Opera GX + живые метрики в статус-баре |
 | **Кнопка VPN** | Настоящий туннель **WireGuard** (`wireguard.exe /installtunnel`) или HTTP/SOCKS-прокси. Правый клик по кнопке — настройки VPN. Детали — `vpn/README.md` |
 | **Расширения** | Chromium MV3: кнопка 🧩 → список, загрузка распакованного, магазин Chrome Web Store. В комплекте пример `extensions/aether-blocker` |
@@ -87,7 +86,7 @@ npm run dist:win
    git push origin main v0.2.0-beta.1
    ```
 3. GitHub Actions (`.github/workflows/build.yml`) соберёт Windows-установщик и опубликует его
-   как pre-release (бета-канал `beta.yml`), а Android debug-APK приложит артефактом запуска.
+   как pre-release (бета-канал `beta.yml`), Android debug-APK отдельным заданием прикрепится к тому же релизу.
 4. Установленный Aether при следующем запуске найдёт релиз, сам скачает обновление и предложит перезапуск.
    Никаких токенов в приложении — обновление читает публичный фид релизов.
 
@@ -106,7 +105,7 @@ Aether/
 ├── main.js            # Electron: окно, VPN (WireGuard), расширения, Google-вход, автообновление
 ├── preload.js         # безопасный мост UI ↔ main
 ├── renderer/          # весь интерфейс (также запускается как веб-демо: npm run demo)
-│   ├── index.html     #   шапка, вкладки, ИИ-панель, drawer кастомизации, GX Control
+│   ├── index.html     #   шапка, вкладки, drawer кастомизации, GX Control
 │   ├── style.css      #   темы через CSS-переменные
 │   └── app.js         #   вкладки, темы, VPN-кнопка, синк, расширения, обновления
 ├── extensions/aether-blocker/   # пример MV3-расширения
@@ -119,8 +118,8 @@ Aether/
 ## Демо без установки
 
 `renderer/` самодостаточен: `npm run demo` поднимет сервер из корня проекта — откройте
-`http://localhost:5173/renderer/` (в этом режиме страницы грузятся в iframe, а ИИ-чаты могут
-не встраиваться из-за политики сайтов — в Electron-версии это `<webview>`, и всё работает полноценно).
+`http://localhost:5173/renderer/` (в этом режиме страницы грузятся в iframe; некоторые сайты
+запрещают встраивание — в Electron-версии используется `<webview>`, и страницы работают полноценно).
 
 ## Что дальше (роадмап)
 

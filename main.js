@@ -13,7 +13,7 @@
 const { app, BrowserWindow, ipcMain, dialog, session, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const { execFile, spawn } = require('child_process');
+const { execFile } = require('child_process');
 
 // ---------- Автообновление (electron-updater + GitHub Releases) ----------
 let autoUpdater = null;

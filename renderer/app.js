@@ -1,5 +1,5 @@
 'use strict';
-/* Aether UI: вкладки, ИИ-панель, VPN, темы, Google Sync, расширения, GX Control.
+/* Aether UI: вкладки, VPN, темы, Google Sync, расширения, GX Control.
    Работает в двух режимах:
    - Electron (Windows): страницы грузятся в <webview> (настоящий Chromium);
    - Обычный браузер (демо/превью): страницы — в <iframe>, стартовая — своя.
@@ -12,14 +12,6 @@ const store = {
   set(k, v) { try { localStorage.setItem('aether:' + k, JSON.stringify(v)); } catch {} },
 };
 
-const AI_SERVICES = {
-  chatgpt:    { name: 'ChatGPT',    url: 'https://chatgpt.com/',        icon: '🤖' },
-  claude:     { name: 'Claude',     url: 'https://claude.ai/',          icon: '✳️' },
-  gemini:     { name: 'Gemini',     url: 'https://gemini.google.com/',  icon: '✨' },
-  deepseek:   { name: 'DeepSeek',   url: 'https://chat.deepseek.com/',  icon: '🐋' },
-  grok:       { name: 'Grok',       url: 'https://grok.com/',           icon: '🛰️' },
-  perplexity: { name: 'Perplexity', url: 'https://www.perplexity.ai/',  icon: '🔎' },
-};
 const HOME = 'aether://newtab';
 const DEFAULT_BOOKMARKS = [
   ['▶️ YouTube', 'https://www.youtube.com'], ['🎮 Twitch', 'https://www.twitch.tv'],
@@ -33,7 +25,6 @@ const state = {
   tabs: [], activeId: null, seq: 0,
   bookmarks: store.get('bookmarks', DEFAULT_BOOKMARKS),
   vpn: false, googleUser: store.get('googleUser', null),
-  aiCurrent: 'chatgpt', aiLoaded: {},
   updatesVersion: null,
 };
 
@@ -197,7 +188,7 @@ function buildStartPage(tab) {
       <div class="tiles">
         ${[['▶️','YouTube','https://www.youtube.com'],['🎮','Twitch','https://www.twitch.tv'],
            ['🕹️','Steam','https://store.steampowered.com'],['💬','Discord','https://discord.com/app'],
-           ['🤖','ChatGPT','https://chatgpt.com'],['🐙','GitHub','https://github.com'],
+           ['🏪','Epic Games','https://store.epicgames.com'],['🐙','GitHub','https://github.com'],
            ['🎧','Spotify','https://open.spotify.com'],['📺','VK Видео','https://vkvideo.ru']]
           .map(([ic, n, u]) => `<button class="tile" data-url="${u}"><span class="ic">${ic}</span>${n}</button>`).join('')}
       </div>
@@ -250,43 +241,6 @@ function renderBookmarks() {
     b.addEventListener('click', () => loadInTab(activeTab(), url));
     bar.appendChild(b);
   }
-}
-
-/* ================= ИИ-панель ================= */
-function ensureAiPage(key) {
-  if (state.aiLoaded[key]) return state.aiLoaded[key];
-  const host = document.createElement('div');
-  host.className = 'page-host'; host.style.display = 'none';
-  let el;
-  if (isElectron) {
-    el = document.createElement('webview');
-    el.setAttribute('allowpopups', '');
-  } else {
-    el = document.createElement('iframe');
-    el.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups');
-  }
-  el.src = AI_SERVICES[key].url;
-  host.appendChild(el);
-  $('#ai-pages').appendChild(host);
-  state.aiLoaded[key] = host;
-  return host;
-}
-function openAi(key, expand = true) {
-  state.aiCurrent = key;
-  const panel = $('#ai-panel');
-  if (expand) { panel.classList.remove('collapsed'); panel.classList.add('expanded'); }
-  $$('#ai-tabs button').forEach(b => b.classList.toggle('active', b.dataset.ai === key));
-  $$('.ai-rail-btn[data-ai]').forEach(b => b.classList.toggle('active', b.dataset.ai === key));
-  Object.entries(state.aiLoaded).forEach(([k, h]) => (h.style.display = k === key ? 'block' : 'none'));
-  ensureAiPage(key); // ленивая загрузка: чат грузится только при первом открытии
-  const h = state.aiLoaded[key]; if (h) h.style.display = 'block';
-}
-function toggleAiPanel(force) {
-  const p = $('#ai-panel');
-  const expand = force !== undefined ? force : p.classList.contains('collapsed');
-  p.classList.toggle('collapsed', !expand);
-  p.classList.toggle('expanded', expand);
-  if (expand) openAi(state.aiCurrent, false);
 }
 
 /* ================= VPN ================= */
@@ -436,13 +390,12 @@ function showSettingsModal() {
         <option value="yandex" ${se==='yandex'?'selected':''}>Яндекс</option>
         <option value="bing" ${se==='bing'?'selected':''}>Bing</option>
       </select></div>
-    <div class="field"><label>GitHub-репозиторий для автообновлений</label>
-      <input type="text" id="m-gh" placeholder="keelspar/Aether" value="${escapeHtml(store.get('ghRepo',''))}"></div>
     <p class="hint">Автообновления работают через публичные GitHub Releases: при публикации новой версии (тег v*) GitHub Actions соберёт установщик, а установленный Aether сам скачает и предложит обновиться. Токены в приложении не хранятся и не нужны.</p>
-    <button class="primary-btn" id="m-check-upd">Проверить обновления сейчас</button>`, (root) => {
+    <button class="primary-btn" id="m-check-upd">Проверить обновления сейчас</button>
+    <button class="mini-btn" id="m-clear-history" style="width:100%;margin-top:9px">Очистить историю посещений</button>`, (root) => {
     root.querySelector('#m-se').addEventListener('change', (e) => store.set('searchEngine', e.target.value));
-    root.querySelector('#m-gh').addEventListener('change', (e) => store.set('ghRepo', e.target.value.trim()));
     root.querySelector('#m-check-upd').addEventListener('click', () => { closeModal(); checkUpdates(); });
+    root.querySelector('#m-clear-history').addEventListener('click', () => { store.set('history', []); closeModal(); toast('История посещений очищена', 'ok'); });
   });
 }
 
@@ -456,17 +409,8 @@ async function checkUpdates(manual = true) {
     else { $('#status-update').textContent = 'Обновления: ошибка проверки'; if (manual) toast('Не удалось проверить обновления: ' + (r.error || ''), 'error'); }
     return;
   }
-  // Демо: проверяем файл version.json рядом (его отдаёт тот же сервер при релизе)
-  try {
-    const res = await fetch('../version.json', { cache: 'no-store' });
-    if (!res.ok) throw 0;
-    const j = await res.json();
-    $('#status-update').textContent = 'Доступна ' + j.version;
-    toast(`🆕 Доступна версия Aether ${j.version}. В Windows-версии обновление скачается само.`, 'ok');
-  } catch {
-    $('#status-update').textContent = 'Обновления: GitHub Releases';
-    if (manual) toast('В демо-предпросмотре автообновление не проверяется. В Windows-версии Aether сам найдёт новый релиз на GitHub.');
-  }
+  $('#status-update').textContent = 'Обновления: GitHub Releases';
+  if (manual) toast('В демо-предпросмотре автообновление не проверяется. В Windows-версии Aether сам найдёт новый релиз на GitHub.');
 }
 
 /* ================= Темы / кастомизация ================= */
@@ -484,7 +428,6 @@ function applyTheme(name, accent, opacity) {
 function paintCustomize() {
   const t = store.get('theme', { name: 'void', accent: null, opacity: 92 });
   document.body.classList.toggle('compact', !!store.get('compact', false));
-  document.body.classList.toggle('gamer-off', !store.get('gamerWidgets', true));
   $('#bookmarks-bar').style.display = store.get('showBookmarks', true) ? '' : 'none';
   document.body.dataset.bg = store.get('bgMode', 'theme');
   if (store.get('customWallpaper')) document.body.style.setProperty('--wall', `url("${store.get('customWallpaper')}")`);
@@ -544,19 +487,13 @@ function bindEvents() {
   omni.addEventListener('keydown', (e) => { if (e.key === 'Enter') { navigateActive(omni.value); omni.blur(); } });
   omni.addEventListener('focus', () => omni.select());
 
-  // ИИ-панель
-  $$('.ai-rail-btn[data-ai]').forEach(b => b.addEventListener('click', () => openAi(b.dataset.ai)));
-  $$('#ai-tabs button').forEach(b => b.addEventListener('click', () => openAi(b.dataset.ai, false)));
-  $('#ai-close').addEventListener('click', () => toggleAiPanel(false));
-  $('#ai-collapse-btn').addEventListener('click', () => toggleAiPanel());
-  $('#ai-open-tab').addEventListener('click', () => { createTab(AI_SERVICES[state.aiCurrent].url); toast(`Открыл ${AI_SERVICES[state.aiCurrent].name} во вкладке`); });
-
   // VPN / Google / расширения / обновления / настройки
   $('#btn-vpn').addEventListener('click', toggleVpn);
   $('#btn-vpn').addEventListener('contextmenu', (e) => { e.preventDefault(); showVpnModal(); });
   $('#btn-google').addEventListener('click', showGoogleModal);
   $('#btn-ext').addEventListener('click', showExtensionsModal);
   $('#btn-update').addEventListener('click', () => checkUpdates(true));
+  $('#btn-settings').addEventListener('click', showSettingsModal);
 
   // Кастомизация
   const drawer = $('#customize-drawer'), scrim = $('#drawer-scrim');
@@ -606,8 +543,6 @@ function bindEvents() {
     if (e.key === 'Escape') { closeModal(); openDrawer(false); gx.hidden = true; }
   });
 
-  // Долгое нажатие/пкм по кнопке темы — настройки и поисковик
-  $('#btn-customize').addEventListener('contextmenu', (e) => { e.preventDefault(); showSettingsModal(); });
 }
 
 /* ================= Старт ================= */
@@ -618,7 +553,7 @@ document.addEventListener('DOMContentLoaded', () => {
   paintGoogle();
   paintVpn();
   paintExtCount();
-  createTab(store.get('lastUrl', HOME) === HOME ? HOME : HOME);
+  createTab();
   gxTick(); setInterval(gxTick, 1800);
   setTimeout(() => checkUpdates(false), 2500);
   if (!isElectron) setTimeout(() => toast('👋 Это живое демо интерфейса Aether. Windows-версия (Chromium + расширения + настоящий VPN) собирается из папки <b>Aether/</b> — см. README.'), 700);
